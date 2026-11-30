@@ -1,6 +1,7 @@
 #include "furnace.hpp"
 
 #include <iostream>
+#include <utility>
 
 namespace incinerator
 {
@@ -14,12 +15,7 @@ namespace incinerator
 
     Furnace::~Furnace()
     {
-        // ���� ������� ���������, ������� ������� �� ����
-        for (std::size_t i = 0; i < m_sensorCount; ++i)
-        {
-            delete m_sensors[i];
-            m_sensors[i] = nullptr;
-        }
+        // датчики — unique_ptr, освободятся сами, delete не нужен
         std::cout << "[Furnace] destroyed: " << m_name << "\n";
     }
 
@@ -50,7 +46,8 @@ namespace incinerator
             std::cout << "[Furnace] error: sensor limit reached (" << kMaxSensors << ")\n";
             return;
         }
-        m_sensors[m_sensorCount] = new Sensor(type, initialValue);
+        // композиция: печь создаёт часть сама и единолично ею владеет
+        m_sensors[m_sensorCount] = std::make_unique<Sensor>(type, initialValue);
         ++m_sensorCount;
     }
 
