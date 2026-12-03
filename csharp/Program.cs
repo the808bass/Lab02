@@ -16,6 +16,9 @@ namespace Incinerator
             Demonstrations.ResourceRelease();
             Demonstrations.GarbageCollection();
 
+            // Лабораторная работа 4: наследование
+            Lab4Demonstrations.Run();
+
             Console.WriteLine("конец программы");
         }
     }
