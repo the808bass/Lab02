@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sensor.hpp"
+#include "base_sensor.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -33,6 +33,7 @@ namespace incinerator
         [[nodiscard]] std::string GetName() const;
         [[nodiscard]] State GetState() const;
         [[nodiscard]] double GetTemperature() const;
+        [[nodiscard]] std::size_t GetSensorCount() const;
 
         void AddSensor(SensorType type, double initialValue);
         void UpdateTemperature(double value);
@@ -47,9 +48,8 @@ namespace incinerator
         double m_temperature{ 20.0 };
 
         // композиция: печь — единственный владелец каждого датчика.
-        // Каждый датчик создаётся через std::make_unique, память
-        // освобождается сама, руками delete не вызываем.
-        std::unique_ptr<Sensor> m_sensors[kMaxSensors]{};
+        // элементы — указатели на БАЗОВЫЙ класс; внутри лежат разные наследники.
+        std::unique_ptr<BaseSensor> m_sensors[kMaxSensors]{};
         std::size_t m_sensorCount{ 0 };
     };
 
