@@ -19,6 +19,9 @@ namespace Incinerator
             // Лабораторная работа 4: наследование
             Lab4Demonstrations.Run();
 
+            // Лабораторная работа 5: полиморфизм
+            Lab5Demonstrations.Run();
+
             Console.WriteLine("конец программы");
         }
     }
