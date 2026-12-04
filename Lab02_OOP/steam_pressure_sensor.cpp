@@ -52,6 +52,24 @@ namespace incinerator
             + (IsOverpressure() ? " [OVERPRESSURE]" : "");
     }
 
+    std::string SteamPressureSensor::GetKind() const
+    {
+        // СКРЫВАЕТ BaseSensor::GetKind (не override)
+        return "датчик давления пара";
+    }
+
+    bool SteamPressureSensor::IsAlarmActive() const
+    {
+        // реализация контракта IAlarmCapable
+        return IsOverpressure();
+    }
+
+    std::string SteamPressureSensor::GetAlarmMessage() const
+    {
+        return GetName() + ": переполнение, давление " + std::to_string(m_value)
+            + " выше допустимого " + std::to_string(m_maxPressure);
+    }
+
     double SteamPressureSensor::GetMaxPressure() const
     {
         return m_maxPressure;

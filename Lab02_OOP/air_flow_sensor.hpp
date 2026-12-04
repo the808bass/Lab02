@@ -26,6 +26,10 @@ namespace incinerator
         // переопределение БЕЗ вызова метода базового класса — полностью заменяет поведение
         [[nodiscard]] std::string Describe() const override;
 
+        // СКРЫВАЕТ (hiding) невиртуальный BaseSensor::GetKind, НЕ переопределяет.
+        // Датчик потока воздуха НЕ реализует IAlarmCapable.
+        [[nodiscard]] std::string GetKind() const;
+
         [[nodiscard]] std::string GetDuctName() const;
 
     private:

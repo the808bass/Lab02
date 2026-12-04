@@ -1,6 +1,8 @@
 #include "furnace.hpp"
 
 #include "air_flow_sensor.hpp"
+#include "domain_error.hpp"
+#include "processing_policy.hpp"
 #include "steam_pressure_sensor.hpp"
 #include "temperature_sensor.hpp"
 
@@ -13,11 +15,14 @@ namespace incinerator
     Furnace::Furnace(int id, const std::string& name)
         : m_id{ id }
         , m_name{ name }
+        // СТАТИЧЕСКОЕ КОНФИГУРИРОВАНИЕ по умолчанию: объект поведения задаётся при создании;
+        // дальше его можно заменить через SetProcessingPolicy (динамическое конфигурирование).
+        , m_processingPolicy{ std::make_unique<StandardProcessingPolicy>() }
     {
         std::cout << "[Furnace] created: " << m_name << " (id=" << m_id << ")\n";
     }
 
-    Furnace::~Furnace()
+    Furnace::~Furnace() noexcept
     {
         // датчики — unique_ptr на BaseSensor, освободятся сами;
         // виртуальный деструктор BaseSensor гарантирует уничтожение наследников
@@ -51,10 +56,11 @@ namespace incinerator
 
     void Furnace::AddSensor(SensorType type, double initialValue)
     {
+        // ЛР 5: проверка правила ЛР 2 «не более kMaxSensors датчиков».
+        // Было: сообщение + тихий отказ. Стало: исключение. Проверка ДО изменения состояния.
         if (m_sensorCount >= kMaxSensors)
         {
-            std::cout << "[Furnace] error: sensor limit reached (" << kMaxSensors << ")\n";
-            return;
+            throw SensorLimitReached{ kMaxSensors };
         }
 
         // композиция + наследование: печь создаёт нужного НАСЛЕДНИКА и единолично им владеет;
@@ -79,10 +85,11 @@ namespace incinerator
 
     void Furnace::UpdateTemperature(double value)
     {
-        if (value > 1200.0)
+        // ЛР 5: проверка правила ЛР 2 «температура не выше kMaxTemperature».
+        // Было: сообщение + тихий отказ. Стало: исключение. Проверка ДО изменения состояния.
+        if (value > kMaxTemperature)
         {
-            std::cout << "[Furnace] error: temperature exceeds upper limit (1200)\n";
-            return;
+            throw TemperatureLimitExceeded{ value, kMaxTemperature };
         }
         m_temperature = value;
     }
@@ -92,19 +99,25 @@ namespace incinerator
         m_state = state;
     }
 
-    bool Furnace::CanProcess() const
+    bool Furnace::CanProcess() const noexcept
     {
-        if (m_state == State::eIdle)
+        // ЛР 5: сама проверка правила делегирована объекту поведения.
+        // Раньше (ЛР 2/4) здесь печаталось сообщение и возвращалось false, а вызывающий молча отказывался;
+        // теперь печь ничего не печатает, вызывающий проверяет результат и создаёт исключение.
+        return m_processingPolicy->AllowsProcessing(*this);
+    }
+
+    void Furnace::SetProcessingPolicy(std::unique_ptr<IFurnaceProcessingPolicy> policy) noexcept
+    {
+        if (policy)   // nullptr-политика игнорируется: печь остаётся с прежним объектом поведения
         {
-            std::cout << "[Furnace] cannot process: furnace is idle\n";
-            return false;
+            m_processingPolicy = std::move(policy);
         }
-        if (m_state == State::eSafe)
-        {
-            std::cout << "[Furnace] cannot process: furnace is in safe state\n";
-            return false;
-        }
-        return true;
+    }
+
+    const IFurnaceProcessingPolicy& Furnace::GetProcessingPolicy() const noexcept
+    {
+        return *m_processingPolicy;
     }
 
 } // namespace incinerator

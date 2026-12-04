@@ -149,6 +149,7 @@
     <ClCompile Include="calibration.cpp" />
     <ClCompile Include="furnace.cpp" />
     <ClCompile Include="Lab02_OOP.cpp" />
+    <ClCompile Include="processing_policy.cpp" />
     <ClCompile Include="steam_pressure_sensor.cpp" />
     <ClCompile Include="temperature_sensor.cpp" />
   </ItemGroup>
@@ -157,7 +158,11 @@
     <ClInclude Include="base_sensor.hpp" />
     <ClInclude Include="batch.hpp" />
     <ClInclude Include="calibration.hpp" />
+    <ClInclude Include="domain_error.hpp" />
     <ClInclude Include="furnace.hpp" />
+    <ClInclude Include="i_alarm_capable.hpp" />
+    <ClInclude Include="i_furnace_processing_policy.hpp" />
+    <ClInclude Include="processing_policy.hpp" />
     <ClInclude Include="steam_pressure_sensor.hpp" />
     <ClInclude Include="temperature_sensor.hpp" />
   </ItemGroup>

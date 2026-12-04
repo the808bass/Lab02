@@ -69,3 +69,23 @@ Debug\lab03_cpp.exe
 Сборка из командной строки и подробности — в `Lab02_OOP/README.md`.
 
 Сдача через Pull Request в `main` из ветки `lab-04-cpp`.
+
+
+---
+
+# Лабораторная работа №5: Полиморфизм
+
+Ветки `lab-05-cpp` (часть 1, C++) и `lab-05-csharp` (часть 2, C#). Продолжение ЛР 4.
+Интерфейсы (`I*`; `IAlarmCapable` + `IFurnaceProcessingPolicy`), множественное наследование
+(`BaseSensor` + интерфейс; в C# `class X : BaseSensor, IAlarmCapable`), раннее и позднее
+связывание (C++ невиртуальный метод + скрытие vs `virtual`/`override`; C# `new` vs `override`),
+проверка типа (C++ `dynamic_cast`; C# `is`/`as`), стандартный интерфейс (C# `IComparable`),
+конфигурирование объекта поведения (объект поведения на интерфейсе; две реализации;
+C++ `std::unique_ptr<IFurnaceProcessingPolicy>`; динамическая замена), проверки правил
+предметной области переведены на исключения (C++ собственное дерево `DomainError` : `std::runtime_error`,
+`throw`/`try`/`catch` по `const&`, от частного к общему, без пустых `catch` и `catch(...)`,
+`noexcept` деструкторы и перемещения; C# собственное `DomainException` : `Exception`, `try`/`catch` +
+`finally`, порядок от частного к общему, без пустых `catch` и `catch (Exception)`-на-всякий-случай;
+`using` из ЛР 3 сохранён отдельно).
+Подробности и команды сборки — в `Lab02_OOP/README.md` (ч. 1) и `csharp/README.md` (ч. 2).
+Сдача через Pull Request в `main` из веток `lab-05-cpp` и `lab-05-csharp` (только PR, без мержа).

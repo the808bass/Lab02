@@ -1,5 +1,7 @@
 #include "base_sensor.hpp"
 
+#include "domain_error.hpp"
+
 #include <iostream>
 #include <utility>
 
@@ -86,11 +88,17 @@ namespace incinerator
         return *this;
     }
 
-    BaseSensor::~BaseSensor()
+    BaseSensor::~BaseSensor() noexcept
     {
         --s_instanceCount;
         std::cout << "[BaseSensor] dtor: " << m_name
             << " #" << m_inventoryNumber << "\n";
+    }
+
+    std::string BaseSensor::GetKind() const
+    {
+        // невиртуальный метод базы: всегда «датчик» при вызове через BaseSensor
+        return "датчик";
     }
 
     std::string BaseSensor::Describe() const
@@ -128,10 +136,12 @@ namespace incinerator
 
     void BaseSensor::TakeReading(double value)
     {
+        // ЛР 5: проверка правила ЛР 2 «показание не может быть отрицательным».
+        // Было: сообщение + тихий отказ. Стало: исключение.
+        // Проверка ДО изменения состояния -> строгая гарантия безопасности.
         if (value < 0.0)
         {
-            std::cout << "[BaseSensor] error: reading cannot be negative\n";
-            return;
+            throw InvalidReading{ value };
         }
         m_value = value;
     }
@@ -143,10 +153,11 @@ namespace incinerator
 
     void BaseSensor::SetCalibration(std::shared_ptr<Calibration> calibration)
     {
+        // ЛР 5: проверка правила «калибровка не может быть nullptr».
+        // Было: сообщение + тихий отказ. Стало: исключение.
         if (!calibration)
         {
-            std::cout << "[BaseSensor] error: null calibration ignored\n";
-            return;
+            throw NullCalibration{};
         }
         m_calibration = std::move(calibration);
     }

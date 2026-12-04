@@ -52,6 +52,12 @@ namespace incinerator
             + " duct=" + m_ductName;
     }
 
+    std::string AirFlowSensor::GetKind() const
+    {
+        // СКРЫВАЕТ BaseSensor::GetKind (не override)
+        return "датчик потока воздуха";
+    }
+
     std::string AirFlowSensor::GetDuctName() const
     {
         return m_ductName;
