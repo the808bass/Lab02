@@ -25,6 +25,9 @@ namespace Incinerator
             // Лабораторная работа 6: статический полиморфизм
             Lab6Demonstrations.Run();
 
+            // Лабораторная работа 7: контейнеры, алгоритмы и лямбда-функции
+            Lab7Demonstrations.Run();
+
             Console.WriteLine("конец программы");
         }
     }

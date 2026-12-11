@@ -96,3 +96,43 @@ bin\Debug\laba3_oop.exe
 ```
 
 Подробности — в `csharp/README.md`.
+
+---
+
+# Лабораторная работа №7: Контейнеры, алгоритмы и лямбда-функции (часть 2, C#)
+
+Перенос части 1 на коллекции .NET и LINQ. Ветка lab-07-csharp. Сдача через Pull Request
+в main (только PR, без мержа).
+
+* **Коллекции** (C# ЛР7.1): Money[] (плата за тонну — аналог std::array), List<BaseSensor>
+  (датчики базового и производных классов кладутся **напрямую** — коллекции .NET хранят ссылки),
+  LinkedList<string> (очередь партий — аналог std::list), SortedDictionary<int, Money>
+  (плата по печам, обход по порядку ключей — аналог std::map, ContainsKey вместо contains).
+* **ArraySegment<Money>** — «окно» на часть массива, аналог std::span (сам Span<T>
+  на .NET Framework недоступен без пакета System.Memory): Sum(ArraySegment<Money>) принимает
+  массив и его часть (C# ЛР7.2).
+* **Алгоритмы-аналоги** (C# ЛР7.3): List.Sort((a,b) => ...) — сортировка журнала простоя;
+  OrderBy(...).First()/.Last() — самый короткий/долгий простой (MinBy/MaxBy — только
+  .NET 6+); Find — первая незакрытая запись с простоем > 10 минут; Where(...).ToList() —
+  копирование с фильтром; ToList() — копия целиком; RemoveAll — удаление закрытых записей;
+  Select(...).ToArray() — штрафы за минуты простоя; Any — есть ли простой > 30 минут;
+  Where(...).Select(...) без ToList() — **ленивая** цепочка (аналог iews::filter |
+  views::transform).
+* **Вместо std::variant + std::visit** (C# ЛР7.4): bstract class Payment + sealed
+  наследники (наличные/карта/списание) + switch с pattern matching. ecord и
+  switch-выражение из памятки требуют C# 8/9 — проект на .NET Framework 4.7.2 (C# 7.3).
+* **Захват переменной** (C# ЛР7.5): лямбда C# захватывает **саму переменную** и видит её
+  изменение после создания (limit 10 → 30; в Java захватывается копия «эффективно финальной»
+  переменной). Захват 	his — неявный: ShiftJournal.CountOverGrace видит закрытое поле.
+* **Func<int, Money> в поле** (C# ЛР7.6): DowntimeFineCalculator — поведение задаётся
+  лямбдой и заменяется другой (по выводу видна смена). Обобщённая лямбда заменена
+  **обобщённым методом** PrintAll<T>(IEnumerable<T>).
+
+Сборка:
+
+`at
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\MSBuild\Current\Bin\MSBuild.exe" laba3_oop.csproj /t:Rebuild /p:Configuration=Debug
+bin\Debug\laba3_oop.exe
+`
+
+Подробности и таблица аналогов из кода проекта — в csharp/README.md.

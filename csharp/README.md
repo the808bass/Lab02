@@ -274,3 +274,60 @@ bin\Debug\laba3_oop.exe
 (нужен .NET Framework 4.7.2). Новые файлы (`Money.cs`, `PlantMath.cs`, `SensorBench.cs`,
 `Lab6Demonstrations.cs`) добавлены в `laba3_oop.csproj`; в `Furnace.cs` добавлены
 перегруженные `FindSensor` и `internal`-метод `DescribeForAudit`.
+
+---
+
+# Лабораторная работа №7: Контейнеры, алгоритмы и лямбда-функции (часть 2, C#)
+
+Перенос части 1 (C++/STL) на коллекции .NET и LINQ. Ветка lab-07-csharp. Сдача через
+Pull Request в main (только PR, без мержа). Аналоги подобраны по таблице из задания.
+
+## Таблица аналогов из кода проекта
+
+| C++ (ч. 1) | C# (ч. 2) | Где в проекте |
+|---|---|---|
+| std::array<Money, 3> | массив Money[] | плата за тонну по классу отходов (C# ЛР7.1) |
+| std::vector<unique_ptr<BaseSensor>> | List<BaseSensor> | датчики: базовый и производные кладутся **напрямую** — коллекции .NET хранят ссылки, умные указатели не нужны |
+| std::list<string> | LinkedList<string> | очередь партий: AddLast в конец, Remove из середины |
+| std::map<int, Money> | SortedDictionary<int, Money> | плата по номеру печи; обход **по порядку ключей**; проверка ContainsKey (аналог contains); индексатор по отсутствующему ключу бросает исключение — создание через проверку |
+| std::span<const Money> | ArraySegment<Money> | Sum(ArraySegment<Money>) — одна функция для массива и его части (
+ew ArraySegment<Money>(fees, 0, 2)); «окно»: ничего не копирует, не владеет |
+| min_element / max_element (проекция) | OrderBy(...).First() / .Last() | самый короткий/долгий простой; MinBy/MaxBy появились только в .NET 6 |
+| ind_if | Find(predicate) | первая незакрытая запись с простоем > 10 минут |
+| copy_if + ack_inserter | Where(...).ToList() | незакрытые записи — в отдельный список |
+| copy | ToList() | копия журнала целиком |
+| emove_if + erase / std::erase_if | RemoveAll(predicate) | убрать закрытые записи — одной функцией |
+| anges::sort + лямбда | List.Sort((a, b) => ...) | сортировка журнала по минутам простоя |
+| iews::filter + iews::transform | Where(...).Select(...) (без ToList) | фамилии операторов с простоем > 10 — **ленивая** цепочка, вычисляется при обходе |
+| 	ransform | Select(...).ToArray() | штраф за каждую минуту простоя (Money * int из ЛР 6) |
+| ny_of | Any(...) | есть ли простой дольше 30 минут |
+| std::variant + std::visit | bstract class Payment + sealed наследники + switch с pattern matching | оплата штрафа: наличными / картой / списание (C# ЛР7.4) |
+| лямбда | лямбда-выражение | предикаты, компараторы, преобразования |
+| std::function в поле | поле Func<int, Money> | DowntimeFineCalculator: поведение задаётся лямбдой и заменяется другой (C# ЛР7.6) |
+| обобщённая лямбда (uto) | **обобщённый метод** PrintAll<T>(IEnumerable<T>) | обобщённых лямбд в C# нет — у лямбды один конкретный тип параметра |
+
+## Отличия, отмеченные в отчёте
+
+* **Захват переменной:** в C# лямбда захватывает **саму переменную** (как [&] в C++, но без
+  риска повиснуть: переменная живёт, пока жива лямбда) — продемонстрировано: limit меняется
+  после создания лямбды, и она видит новое значение (C# ЛР7.5). В Java захватывается копия
+  «эффективно финальной» переменной — изменить её после создания лямбды нельзя.
+  Захват 	his в C# неявный: лямбда в методе класса видит закрытое поле объекта
+  (ShiftJournal.CountOverGrace — аналог [this] из ч. 1).
+* **Вместо ecord + switch-выражения** (C# 9/8 из памятки) использованы bstract class +
+  sealed наследники + классический switch с pattern matching (C# 7): проект собран на
+  .NET Framework 4.7.2, где record недоступен. Смысл тот же: обработан каждый вариант оплаты.
+* **std::span** на .NET Framework недоступен без пакета System.Memory; использован стандартный
+  аналогичный тип **ArraySegment<T>** (указатель на начало + длина, ничего не копирует,
+  не владеет). Для List<T> аналога «окна» нет — GetRange возвращает копию.
+* **Обобщённых лямбд нет** — заменены обобщённым методом PrintAll<T>.
+
+## Сборка и запуск из командной строки (C#, ЛР 7)
+
+`at
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\MSBuild\Current\Bin\MSBuild.exe" laba3_oop.csproj /t:Rebuild /p:Configuration=Debug
+bin\Debug\laba3_oop.exe
+`
+
+(нужен .NET Framework 4.7.2). Новые файлы (ProcessingEntry.cs, ShiftJournal.cs,
+DowntimeFineCalculator.cs, Payment.cs, Lab7Demonstrations.cs) добавлены в laba3_oop.csproj.
