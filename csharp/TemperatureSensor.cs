@@ -2,8 +2,11 @@ using System;
 
 namespace Incinerator
 {
-    /// <summary>Наследник: температурный датчик.</summary>
-    public class TemperatureSensor : BaseSensor
+    /// <summary>Наследник: температурный датчик.
+    /// МНОЖЕСТВЕННОЕ НАСЛЕДОВАНИЕ в C#: один базовый класс + интерфейсы — class TemperatureSensor : BaseSensor, IAlarmCapable
+    /// (аналог C++ class TemperatureSensor : public BaseSensor, public IAlarmCapable).
+    /// Реализует IAlarmCapable и стандартный IComparable (через базу).</summary>
+    public class TemperatureSensor : BaseSensor, IAlarmCapable
     {
         public double WarningThreshold { get; set; } // °C
 
@@ -27,6 +30,15 @@ namespace Incinerator
         public override double ApplyCalibration(double rawValue) => Calibration.Apply(rawValue);
 
         public bool IsOverheating => _value > WarningThreshold; // protected _value из базы
+
+        // РАННЕЕ связывание в C#: метод, СКРЫТЫЙ словом new (не override).
+        // Через переменную типа BaseSensor вызовется BaseSensor.GetKind, через TemperatureSensor — этот.
+        public new string GetKind() => "температурный датчик";
+
+        // ---- реализация интерфейса IAlarmCapable ----
+        public bool IsAlarmActive => IsOverheating;                                   // температура выше порога
+        public string GetAlarmMessage() =>
+            $"{Name}: перегрев, температура {_value} выше порога {WarningThreshold}";
 
         // переопределение С вызовом метода базового класса base.Describe()
         public override string Describe() =>

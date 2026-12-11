@@ -7,7 +7,7 @@ namespace Incinerator
     /// Нельзя создать объект BaseSensor; есть абстрактные члены, которые наследник обязан реализовать.
     /// Отношение «является»: TemperatureSensor ЯВЛЯЕТСЯ BaseSensor.
     /// </summary>
-    public abstract class BaseSensor
+    public abstract class BaseSensor : IComparable<BaseSensor>
     {
         // ---- статические поля ----
         private static int _lastInventoryNumber;   // генератор инвентарных номеров
@@ -34,6 +34,19 @@ namespace Incinerator
         // ---- виртуальный член с реализацией: наследник может заменить/дополнить ----
         public virtual string Describe() =>
             $"{Header()} {Unit} value={_value} calibrated={ApplyCalibration(_value)}";
+
+        // ---- РАННЕЕ связывание: НЕвиртуальный метод, выбор при компиляции по статическому типу ----
+        // Наследник может СКРЫТЬ его словом new, но не переопределить (override);
+        // через переменную типа BaseSensor всегда выполняется BaseSensor.GetKind, а не версия наследника.
+        public string GetKind() => "датчик";
+
+        // ---- СТАНДАРТНЫЙ ИНТЕРФЕЙС IComparable<BaseSensor>: упорядочивание по имени ----
+        // Array.Sort и сортировки стандартной библиотеки знают только об IComparable.
+        public int CompareTo(BaseSensor other)
+        {
+            if (other == null) return 1;                       // null считается «меньше»
+            return string.Compare(Name ?? "", other.Name ?? "", StringComparison.CurrentCulture);
+        }
 
         public double Value => _value;
 
@@ -71,10 +84,11 @@ namespace Incinerator
         // ---- методы ----
         public void TakeReading(double value)
         {
+            // ЛР 5: проверка правила ЛР 2 «показание не может быть отрицательным».
+            // Было: сообщение + тихий отказ. Стало: исключение. Проверка ДО изменения состояния (строгая гарантия).
             if (value < 0.0)
             {
-                Console.WriteLine("[BaseSensor] Ошибка: показание не может быть отрицательным");
-                return;
+                throw new InvalidReadingException(value);
             }
             this._value = value; // this — ссылка на текущий объект; здесь отличает поле от смысла
         }
@@ -83,10 +97,10 @@ namespace Incinerator
 
         public void SetCalibration(Calibration calibration)
         {
+            // ЛР 5: проверка правила «калибровка не может быть null». Было: сообщение + тихий отказ. Стало: исключение.
             if (calibration == null)
             {
-                Console.WriteLine("[BaseSensor] Ошибка: null калибровка проигнорирована");
-                return;
+                throw new NullCalibrationException();
             }
             this.Calibration = calibration; // ОБЩАЯ ссылка -> поверхностное совместное использование
         }

@@ -2,7 +2,8 @@ using System;
 
 namespace Incinerator
 {
-    /// <summary>Наследник: датчик потока воздуха.</summary>
+    /// <summary>Наследник: датчик потока воздуха.
+    /// НЕ реализует IAlarmCapable (проверка типа is/as это показывает); реализует IComparable через базу.</summary>
     public class AirFlowSensor : BaseSensor
     {
         public string DuctName { get; set; }
@@ -18,6 +19,9 @@ namespace Incinerator
 
         // переопределение БЕЗ вызова метода базового класса — полностью заменяет поведение
         public override string Describe() => $"{Header()} AirFlow {_value} {Unit} duct={DuctName}";
+
+        // РАННЕЕ связывание в C#: метод, СКРЫТЫЙ словом new (не override)
+        public new string GetKind() => "датчик потока воздуха";
 
         public override BaseSensor Clone() => new AirFlowSensor(this);
 
