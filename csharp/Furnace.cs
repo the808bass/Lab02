@@ -8,7 +8,7 @@ namespace Incinerator
         public const int MaxSensors = 8;
 
         // Композиция: список закрыт, датчики создаются внутри печи и наружу не отдаются
-        private readonly List<Sensor> _sensors = new List<Sensor>();
+        private readonly List<BaseSensor> _sensors = new List<BaseSensor>();
 
         public int Id { get; }
         public string Name { get; }
@@ -30,7 +30,23 @@ namespace Incinerator
                 Console.WriteLine($"[Печь] Ошибка: достигнут лимит датчиков ({MaxSensors})");
                 return;
             }
-            _sensors.Add(new Sensor(type, initialValue)); // целое создаёт часть само
+            // композиция + наследование: печь создаёт нужного НАСЛЕДНИКА; хранится как BaseSensor
+            BaseSensor sensor;
+            switch (type)
+            {
+                case SensorType.Temperature:
+                    sensor = new TemperatureSensor("temperature", initialValue);
+                    break;
+                case SensorType.AirFlow:
+                    sensor = new AirFlowSensor("airflow", initialValue);
+                    break;
+                case SensorType.SteamPressure:
+                    sensor = new SteamPressureSensor("steam-pressure", initialValue);
+                    break;
+                default:
+                    return;
+            }
+            _sensors.Add(sensor);
         }
 
         public void UpdateTemperature(double value)

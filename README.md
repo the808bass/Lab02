@@ -94,3 +94,14 @@ Debug\lab03_cpp.exe
 Сборка из командной строки и подробности — в `Lab02_OOP/README.md`.
 
 Сдача через Pull Request в `main` из ветки `lab-04-cpp`.
+
+---
+
+# Лабораторная работа №4: Наследование (часть 2, C#)
+
+Ветка `lab-04-csharp`. Та же иерархия, что в части 1 (C++, ветка `lab-04-cpp`), перенесённая на C#.
+Абстрактный `BaseSensor` + `TemperatureSensor` / `AirFlowSensor` / `SteamPressureSensor` (sealed); `protected`; `: base(...)`; `override` + `base.*`; поверхностная копия (`MemberwiseClone`) и глубокая (copy ctor); `this`; `static`; `Equals` + `GetHashCode`; `using static` и псевдоним.
+
+Сборка и запуск из командной строки — см. `csharp/README.md`.
+
+Сдача через Pull Request в `main` из ветки `lab-04-csharp`.
