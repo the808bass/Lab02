@@ -84,3 +84,13 @@ csharp\bin\Debug\laba3_oop.exe
 g++ Lab02_OOP/batch.cpp Lab02_OOP/furnace.cpp Lab02_OOP/sensor.cpp Lab02_OOP/Lab02_OOP.cpp -o Debug\lab03_cpp.exe -std=c++17
 Debug\lab03_cpp.exe
 ```
+
+---
+
+# Лабораторная работа №4: Наследование (часть 1, C++)
+
+Ветка `lab-04-cpp`. Абстрактный `BaseSensor` + `TemperatureSensor` / `AirFlowSensor` / `SteamPressureSensor` (`final`); конструкторы (default/params/copy/move + вызов базового); виртуальный деструктор; `protected`; `override` + вызов базы/без; `Clone()`; правило трёх/пяти/нуля; `std::string`; `this`; static; `std::array<std::unique_ptr<BaseSensor>, N>`. Ни одного `new`/`delete` (умные указатели ЛР3).
+
+Сборка из командной строки и подробности — в `Lab02_OOP/README.md`.
+
+Сдача через Pull Request в `main` из ветки `lab-04-cpp`.
