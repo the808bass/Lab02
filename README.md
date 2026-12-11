@@ -89,3 +89,120 @@ C++ `std::unique_ptr<IFurnaceProcessingPolicy>`; динамическая зам
 `using` из ЛР 3 сохранён отдельно).
 Подробности и команды сборки — в `Lab02_OOP/README.md` (ч. 1) и `csharp/README.md` (ч. 2).
 Сдача через Pull Request в `main` из веток `lab-05-cpp` и `lab-05-csharp` (только PR, без мержа).
+
+---
+
+# Лабораторная работа №6: Статический полиморфизм (часть 1, C++)
+
+Продолжение ЛР 5. Версия метода выбирается не во время работы (динамический полиморфизм
+ЛР 5), а **при компиляции**: перегрузка функций и методов, перегрузка операторов,
+дружественные функции, шаблоны функций и классов. Стандарт **C++20**
+(флаг `-std=c++20` для g++, `/std:c++20` для MSVC — проект настроен на `stdcpp20`).
+По-прежнему **ни одного `new`/`delete`**; шаблоны функций и классов целиком находятся
+в заголовочных файлах; ограничения типов — концептами (не `static_assert` и не комментарии).
+
+Ветка `lab-06-cpp`. Сдача через Pull Request в `main` (только PR, без мержа).
+
+## Перегрузка методов: `Furnace::FindSensor` (демонстрация 18)
+
+Одно действие «найти датчик» — три версии метода (не конструкторы: перегруженные
+конструкторы уже были в ЛР 2 и ЛР 4):
+
+* `FindSensor(SensorType type)` — по виду датчика;
+* `FindSensor(int inventoryNumber)` — по инвентарному номеру;
+* `FindSensor(std::string_view name)` — по имени.
+
+Версии различаются типами параметров; тип возвращаемого значения в выборе не участвует.
+Версию выбирает компилятор по типу аргумента **ещё до запуска программы** — статический
+полиморфизм (в ЛР 5 виртуальный метод выбирался во время работы по настоящему типу объекта).
+
+## Значимый класс `Money` и перегрузка операторов (демонстрация 19)
+
+`money.hpp` / `money.cpp` — денежная сумма (штраф за превышение выбросов, плата за
+переработку), хранит копейки (`long long`). Перегружены:
+
+| Оператор | Форма | Почему |
+|---|---|---|
+| `+=`, `*=` | методы | меняют левый объект и возвращают ссылку на него |
+| `+`, `*` (и `int * Money`) | свободные функции-друзья | создают **новый** объект, оба операнда равноправны; перегрузка `(int, Money)` нужна, чтобы работал и `5 * fine` |
+| `==` | `= default` (явно) | сравнивает поля; `!=` компилятор выводит из `==` сам (C++20) |
+| `<=>` | `= default` | «космический корабль» C++20: сразу `<`, `<=`, `>`, `>=`; `==` и `<=>` согласованы (не противоречат друг другу) |
+
+`explicit` у конструктора запрещает неявное превращение числа в сумму
+(`Money implicit = 10;` не скомпилируется). По выводу программы видно, что операторы
+работают: `invoice = fine * 12 + processingFee + 0.99 -> 371,49 руб.`, сравнения — `true`/`false`.
+
+## Дружественные функции (демонстрация 20)
+
+* `operator<<` для `Money` — **дружественная функция**: оператор вывода не может быть
+  методом (его левый операнд — поток, а не сумма), но ему нужны закрытые копейки —
+  класс сам объявляет его другом (`friend` внутри класса). Инкапсуляция не нарушается:
+  друга объявляет сам класс, снаружи «сделать себя другом чужого класса» нельзя.
+* `operator<<` для иерархии ЛР 4 (`base_sensor.hpp`): свободная функция
+  `operator<<(ostream&, const BaseSensor&)` поручает работу виртуальному `Describe()` —
+  через ссылку на абстрактный класс печатается описание **настоящего** типа объекта.
+  Оба вида полиморфизма сочетаются: оператор выбирается статически, внутри него
+  работает динамический выбор метода.
+
+## Шаблонная функция с концептом (демонстрация 21)
+
+`plant_math.hpp`: `template <Numeric T> double Share(T part, T whole)` — доля в процентах
+(доля золы от исходной массы, доля переработанных партий). Не в классе, сама вычисляет;
+типы значимые: `Share<double>` (массы) и `Share<int>` (счётчики партий) — компилятор
+создаёт отдельную версию на каждый тип (инстанцирование).
+
+Концепт `Numeric = std::integral<T> || std::floating_point<T>` — из готовых концептов
+`<concepts>`. Вызов с недопустимым типом закомментирован в коде; компилятор (g++ 16.2,
+`-std=c++20`) отказывает сразу и называет причину:
+
+```
+error: no matching function for call to 'Share(std::string, std::string)'
+  • candidate 1: 'template<class T>  requires  Numeric<T> double incinerator::Share(T, T)'
+  • template argument deduction/substitution failed:
+    • constraints not satisfied
+      • required for the satisfaction of 'Numeric<T>' [...]
+      • no operand of the disjunction is satisfied
+```
+
+`Share(3, 12.0)` тоже не скомпилируется: из аргументов выводятся разные `T` (int и double).
+
+## Шаблонный класс `SensorBench<T>` (демонстрация 22)
+
+`sensor_bench.hpp` — стенд проверки датчиков. Требование к типу — концепт
+`requires std::derived_from<T, BaseSensor>` (абстрактный класс ЛР 4):
+`SensorBench<Calibration>` не скомпилируется. Используется с **тремя** типами:
+`SensorBench<TemperatureSensor>`, `SensorBench<AirFlowSensor>`, `SensorBench<BaseSensor>`.
+
+* обычные методы (тип задан параметром класса `T`): `Add`, `Size`, `GetName`,
+  `operator[]`, `CountAlarmActive`, `ReleaseAll`;
+* **шаблонный метод** `TakeAll` (свой параметр `U` помимо `T`): перекладывает датчики
+  из более узкого стенда в более общий (`requires std::derived_from<U, T>`);
+  обратное — `tempBench.TakeAll(allBench)` — не скомпилируется;
+* `operator[]` возвращает `T&`, а не `BaseSensor&`: у температурного стенда метод
+  наследника `GetWarningThreshold()` доступен без `dynamic_cast` — выигрыш
+  статического полиморфизма перед хранением всего через базовый класс;
+* `CountAlarmActive` считает датчики в тревоге через интерфейс ЛР 5 `IAlarmCapable`
+  (`dynamic_cast` внутри шаблонного класса);
+* шаблон целиком в заголовочном файле.
+
+## Сборка и запуск из командной строки (C++, ЛР 6)
+
+### g++ (C++20)
+
+```bat
+g++ Lab02_OOP/air_flow_sensor.cpp Lab02_OOP/base_sensor.cpp Lab02_OOP/batch.cpp Lab02_OOP/calibration.cpp Lab02_OOP/furnace.cpp Lab02_OOP/Lab02_OOP.cpp Lab02_OOP/money.cpp Lab02_OOP/processing_policy.cpp Lab02_OOP/steam_pressure_sensor.cpp Lab02_OOP/temperature_sensor.cpp -o Debug/lab06_cpp.exe -std=c++20 -Wall -Wextra
+Debug\lab06_cpp.exe
+```
+
+### MSBuild / Visual Studio 2019
+
+```bat
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\MSBuild\Current\Bin\MSBuild.exe" Lab02_OOP.vcxproj /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+Lab02_OOP\x64\Debug\Lab02_OOP.exe
+```
+
+(или открыть `Lab02_OOP.sln` в Visual Studio и F5). Проект настроен на `/std:c++20`
+(`stdcpp20` во всех конфигурациях). Новые файлы `money.cpp`, `money.hpp`,
+`plant_math.hpp`, `sensor_bench.hpp` добавлены в `Lab02_OOP.vcxproj`; в
+`base_sensor.hpp`/`base_sensor.cpp` добавлен `operator<<` для иерархии; в
+`furnace.hpp`/`furnace.cpp` — перегруженные методы `FindSensor`.

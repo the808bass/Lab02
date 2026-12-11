@@ -99,6 +99,45 @@ namespace incinerator
         m_state = state;
     }
 
+    // ---- ЛР 6: перегрузка методов: одно имя FindSensor, три версии ----
+    // Компилятор выбирает версию по типу аргумента ещё до запуска программы.
+
+    const BaseSensor* Furnace::FindSensor(SensorType type) const
+    {
+        for (std::size_t i = 0; i < m_sensorCount; ++i)
+        {
+            if (m_sensors[i]->GetType() == type)
+            {
+                return m_sensors[i].get();
+            }
+        }
+        return nullptr;
+    }
+
+    const BaseSensor* Furnace::FindSensor(int inventoryNumber) const
+    {
+        for (std::size_t i = 0; i < m_sensorCount; ++i)
+        {
+            if (m_sensors[i]->GetInventoryNumber() == inventoryNumber)
+            {
+                return m_sensors[i].get();
+            }
+        }
+        return nullptr;
+    }
+
+    const BaseSensor* Furnace::FindSensor(std::string_view name) const
+    {
+        for (std::size_t i = 0; i < m_sensorCount; ++i)
+        {
+            if (std::string_view{ m_sensors[i]->GetName() } == name)
+            {
+                return m_sensors[i].get();
+            }
+        }
+        return nullptr;
+    }
+
     bool Furnace::CanProcess() const noexcept
     {
         // ЛР 5: сама проверка правила делегирована объекту поведения.
