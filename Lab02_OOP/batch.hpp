@@ -2,6 +2,7 @@
 
 #include "furnace.hpp"
 
+#include <memory>
 #include <string>
 
 namespace incinerator
@@ -23,9 +24,9 @@ namespace incinerator
 
         [[nodiscard]] int GetId() const;
         [[nodiscard]] Status GetStatus() const;
-        [[nodiscard]] Furnace* GetFurnace() const;
+        [[nodiscard]] std::shared_ptr<Furnace> GetFurnace() const;
 
-        void AssignFurnace(Furnace* furnace);
+        void AssignFurnace(const std::shared_ptr<Furnace>& furnace);
         void StartProcessing();
         void Close();
         void Reject();
@@ -34,7 +35,10 @@ namespace incinerator
         int m_id{};
         std::string m_wasteClass{};
         Status m_status{ Status::eAccepted };
-        Furnace* m_furnace{ nullptr };
+
+        // агрегация: партия печью не владеет и её жизнь не продлевает.
+        // weak_ptr — наблюдатель: перед использованием проверяем, жива ли печь.
+        std::weak_ptr<Furnace> m_furnace{};
     };
 
 } // namespace incinerator

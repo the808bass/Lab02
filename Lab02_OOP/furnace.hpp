@@ -1,8 +1,9 @@
 #pragma once
 
-#include "sensor.hpp"
+#include "base_sensor.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 namespace incinerator
@@ -11,7 +12,7 @@ namespace incinerator
     class Furnace
     {
     public:
-        // Максимальное количество датчиков, которое можно установить в печь
+        // РјР°РєСЃРёРјР°Р»СЊРЅРѕРµ РєРѕР»РёС‡РµСЃС‚РІРѕ РґР°С‚С‡РёРєРѕРІ, РєРѕС‚РѕСЂРѕРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСЂРёРІСЏР·Р°РЅРѕ Рє РїРµС‡Рё
         static constexpr std::size_t kMaxSensors{ 8 };
 
         enum class State
@@ -32,6 +33,7 @@ namespace incinerator
         [[nodiscard]] std::string GetName() const;
         [[nodiscard]] State GetState() const;
         [[nodiscard]] double GetTemperature() const;
+        [[nodiscard]] std::size_t GetSensorCount() const;
 
         void AddSensor(SensorType type, double initialValue);
         void UpdateTemperature(double value);
@@ -45,8 +47,9 @@ namespace incinerator
         State m_state{ State::eIdle };
         double m_temperature{ 20.0 };
 
-        // Композиция: печь сама создает датчики (new) и сама удаляет их (delete)
-        Sensor* m_sensors[kMaxSensors]{};
+        // РєРѕРјРїРѕР·РёС†РёСЏ: РїРµС‡СЊ вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅС‹Р№ РІР»Р°РґРµР»РµС† РєР°Р¶РґРѕРіРѕ РґР°С‚С‡РёРєР°.
+        // СЌР»РµРјРµРЅС‚С‹ вЂ” СѓРєР°Р·Р°С‚РµР»Рё РЅР° Р‘РђР—РћР’Р«Р™ РєР»Р°СЃСЃ; РІРЅСѓС‚СЂРё Р»РµР¶Р°С‚ СЂР°Р·РЅС‹Рµ РЅР°СЃР»РµРґРЅРёРєРё.
+        std::unique_ptr<BaseSensor> m_sensors[kMaxSensors]{};
         std::size_t m_sensorCount{ 0 };
     };
 

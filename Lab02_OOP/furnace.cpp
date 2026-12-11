@@ -1,6 +1,11 @@
 #include "furnace.hpp"
 
+#include "air_flow_sensor.hpp"
+#include "steam_pressure_sensor.hpp"
+#include "temperature_sensor.hpp"
+
 #include <iostream>
+#include <utility>
 
 namespace incinerator
 {
@@ -14,12 +19,8 @@ namespace incinerator
 
     Furnace::~Furnace()
     {
-        // ���� ������� ���������, ������� ������� �� ����
-        for (std::size_t i = 0; i < m_sensorCount; ++i)
-        {
-            delete m_sensors[i];
-            m_sensors[i] = nullptr;
-        }
+        // датчики — unique_ptr на BaseSensor, освободятся сами;
+        // виртуальный деструктор BaseSensor гарантирует уничтожение наследников
         std::cout << "[Furnace] destroyed: " << m_name << "\n";
     }
 
@@ -43,6 +44,11 @@ namespace incinerator
         return m_temperature;
     }
 
+    std::size_t Furnace::GetSensorCount() const
+    {
+        return m_sensorCount;
+    }
+
     void Furnace::AddSensor(SensorType type, double initialValue)
     {
         if (m_sensorCount >= kMaxSensors)
@@ -50,7 +56,24 @@ namespace incinerator
             std::cout << "[Furnace] error: sensor limit reached (" << kMaxSensors << ")\n";
             return;
         }
-        m_sensors[m_sensorCount] = new Sensor(type, initialValue);
+
+        // композиция + наследование: печь создаёт нужного НАСЛЕДНИКА и единолично им владеет;
+        // хранится через указатель на базовый класс
+        std::unique_ptr<BaseSensor> sensor;
+        switch (type)
+        {
+        case SensorType::eTemperature:
+            sensor = std::make_unique<TemperatureSensor>("temperature", initialValue);
+            break;
+        case SensorType::eAirFlow:
+            sensor = std::make_unique<AirFlowSensor>("airflow", initialValue);
+            break;
+        case SensorType::eSteamPressure:
+            sensor = std::make_unique<SteamPressureSensor>("steam-pressure", initialValue);
+            break;
+        }
+
+        m_sensors[m_sensorCount] = std::move(sensor);
         ++m_sensorCount;
     }
 

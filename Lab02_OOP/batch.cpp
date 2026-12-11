@@ -1,6 +1,7 @@
 #include "batch.hpp"
 
 #include <iostream>
+#include <memory>
 
 namespace incinerator
 {
@@ -27,25 +28,27 @@ namespace incinerator
         return m_status;
     }
 
-    Furnace* Batch::GetFurnace() const
+    std::shared_ptr<Furnace> Batch::GetFurnace() const
     {
-        return m_furnace;
+        // lock() возвращает непустой shared_ptr, только если печь ещё жива
+        return m_furnace.lock();
     }
 
-    void Batch::AssignFurnace(Furnace* furnace)
+    void Batch::AssignFurnace(const std::shared_ptr<Furnace>& furnace)
     {
         m_furnace = furnace;
     }
 
     void Batch::StartProcessing()
     {
-        if (m_furnace == nullptr)
+        std::shared_ptr<Furnace> furnace = m_furnace.lock();
+        if (!furnace)
         {
-            std::cout << "[Batch] error: no furnace assigned\n";
+            std::cout << "[Batch] error: no furnace assigned (or furnace already destroyed)\n";
             return;
         }
 
-        if (!m_furnace->CanProcess())
+        if (!furnace->CanProcess())
         {
             return;
         }
