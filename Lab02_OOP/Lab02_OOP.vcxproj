@@ -151,6 +151,7 @@
     <ClCompile Include="Lab02_OOP.cpp" />
     <ClCompile Include="money.cpp" />
     <ClCompile Include="processing_policy.cpp" />
+    <ClCompile Include="shift_journal.cpp" />
     <ClCompile Include="steam_pressure_sensor.cpp" />
     <ClCompile Include="temperature_sensor.cpp" />
   </ItemGroup>
@@ -164,8 +165,12 @@
     <ClInclude Include="i_alarm_capable.hpp" />
     <ClInclude Include="i_furnace_processing_policy.hpp" />
     <ClInclude Include="money.hpp" />
+    <ClInclude Include="payment.hpp" />
     <ClInclude Include="plant_math.hpp" />
+    <ClInclude Include="processing_entry.hpp" />
     <ClInclude Include="sensor_bench.hpp" />
+    <ClInclude Include="shift_journal.hpp" />
+    <ClInclude Include="downtime_fine_calculator.hpp" />
     <ClInclude Include="processing_policy.hpp" />
     <ClInclude Include="steam_pressure_sensor.hpp" />
     <ClInclude Include="temperature_sensor.hpp" />

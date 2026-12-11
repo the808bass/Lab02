@@ -2,6 +2,7 @@
 
 #include <compare>
 #include <iosfwd>
+#include <span>
 
 namespace incinerator
 {
@@ -64,5 +65,20 @@ namespace incinerator
     private:
         long long m_kopecks{ 0 };
     };
+
+    // ЛР 7: сумма сумм. std::span — НЕ контейнер, а «окно» на чужие элементы, лежащие
+    // подряд: указатель на начало и длина. Ничего не копирует и ничем не владеет;
+    // не должен жить дольше контейнера, на который смотрит. Одна функция принимает
+    // и std::vector, и std::array, и их часть (со std::list не работает — элементы
+    // списка не лежат подряд).
+    inline Money Total(std::span<const Money> amounts)
+    {
+        Money sum{};
+        for (const Money amount : amounts)
+        {
+            sum += amount;
+        }
+        return sum;
+    }
 
 } // namespace incinerator

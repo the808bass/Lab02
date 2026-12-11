@@ -206,3 +206,94 @@ Lab02_OOP\x64\Debug\Lab02_OOP.exe
 `plant_math.hpp`, `sensor_bench.hpp` добавлены в `Lab02_OOP.vcxproj`; в
 `base_sensor.hpp`/`base_sensor.cpp` добавлен `operator<<` для иерархии; в
 `furnace.hpp`/`furnace.cpp` — перегруженные методы `FindSensor`.
+---
+
+# Лабораторная работа №7: Контейнеры, алгоритмы и лямбда-функции (часть 1, C++)
+
+Продолжение ЛР 6. Хранение объектов переведено на стандартные контейнеры STL, ручные циклы
+заменены стандартными алгоритмами, поведение передаётся в алгоритмы лямбда-функциями.
+Стандарт **C++20** (-std=c++20 для g++, /std:c++20 для MSVC). По-прежнему **ни одного
+
+ew/delete**; нет ручных циклов там, где есть подходящий алгоритм; итераторы не используются
+после изменения контейнера; лямбда со ссылкой не живёт дольше переменной.
+
+Ветка lab-07-cpp. Сдача через Pull Request в main (только PR, без мержа).
+
+## Контейнеры (и почему выбран именно он)
+
+| Контейнер | Что хранится | Почему |
+|---|---|---|
+| std::vector<std::unique_ptr<BaseSensor>> | датчики — объекты **базового и производного** классов (Temperature/AirFlow/SteamPressure через BaseSensor*) | размер меняется во время работы (push_back); доступ по номеру; вектор **владеет** объектами. Массив из демонстрации 11 ЛР 4 переведён в vector (демо 23). По значению хранить нельзя: ector<BaseSensor> не скомпилируется (база абстрактная), для неабстрактной была бы срезка |
+| std::array<Money, 3> | плата за тонну по классу отходов (household/industrial/medical) | три значения, **всегда три**, размер известен при компиляции, доступ по номеру |
+| std::list<std::string> | очередь партий на печь | партии встают в **конец** и уходят **из середины** (вставка/удаление в найденной позиции) |
+| std::map<int, Money> | накопленная плата по номеру печи | справочник **по ключу**; обход по порядку ключей; operator[] создаёт элемент, если ключа нет (contains/find — только проверить) |
+| std::span<const Money> | параметр Total — «окно» на чужие элементы | одна функция принимает и ector, и rray, и их часть (.first(2)); ничего не копирует и не владеет |
+
+## Алгоритмы (std::ranges-версии; что делает в проекте)
+
+| Алгоритм | Что делает в проекте |
+|---|---|
+| anges::sort + лямбда-правило | журнал простоя упорядочен по минутам простоя (правило: «левый **строго** меньше», с <= ломается) |
+| anges::find | экстренная партия найдена в очереди (через operator==) и удалена из середины списка |
+| anges::find_if | первая незакрытая запись с простоем > 10 минут; проверка != end() перед разыменованием |
+| min_element / max_element | самый короткий и самый долгий простой — **проекция** &ProcessingEntry::downtimeMinutes |
+| anges::copy_if + ack_inserter | незакрытые записи — в отдельный вектор (ack_inserter вызывает push_back) |
+| anges::copy | копия журнала целиком |
+| anges::remove_if + erase | убрать закрытые записи; emove_if ничего не удаляет — переставляет и возвращает границу, хвост удаляет erase |
+| std::erase_if | то же одной функцией (C++20) |
+| anges::transform + ack_inserter | штраф за каждую минуту простоя: Money{10} * minutes (оператор из ЛР 6) → ector<Money> |
+| anges::any_of | есть ли простой дольше 30 минут (внеочередной ремонт) |
+| iews::filter + iews::transform | фамилии операторов с простоем > 10 — **ленивое представление**: ничего не копирует, вычисляется при обходе |
+
+## Лямбда-функции
+
+Условия поиска/фильтрации/удаления, правила сравнения при сортировке и преобразования переданы
+в алгоритмы лямбда-функциями. Захват переменных (демонстрация 28): [limit] — копия на момент
+создания, [&limit] — ссылка; переменная меняется после создания лямбд, по выводу видна разница
+(count byValue (>10): 2, count byReference (>30): 1). [=]/[&] захватывают всё — лучше
+перечислять явно. Захват **[this]** — в ShiftJournal::CountOverGrace(): лямбда видит закрытое
+поле m_graceMinutes; [this] захватывает указатель, лямбда не живёт дольше объекта.
+
+## std::variant + std::visit (демонстрация 29)
+
+Способ оплаты штрафа за простой хранится в std::variant<CashPayment, CardPayment, Waiver>
+(у каждого способа свои данные). Обработка — std::visit с шаблоном Overloaded (payment.hpp):
+он вызывает лямбду с тем типом, который сейчас хранится; если забыть обработать один из типов —
+**не скомпилируется**. Иерархия (ЛР 5) удобна, когда добавляются виды объектов; variant — когда
+набор видов фиксирован и добавляются операции.
+
+## std::function в поле (демонстрация 30)
+
+DowntimeFineCalculator хранит правило штрафа за простой в поле
+std::function<Money(int)> и задаёт его лямбдой; SetPolicy заменяет лямбду — по выводу видна
+смена поведения (10 руб./мин → 5 руб./мин с потолком 100 руб. через std::min). Пустой
+std::function при вызове бросает std::bad_function_call. Сравнение с объектом поведения ЛР 5
+(IFurnaceProcessingPolicy) — в отчёте.
+
+## Обобщённая лямбда
+
+printAll с параметром const auto& — лямбда-шаблон: operator() инстанцируется для каждого
+типа (ector<Money>, list<string>). В std::visit — обобщённая лямбда с
+if constexpr (requires { concrete.amount; }): суммирует только варианты, у которых есть поле
+amount (paid = 520,00 руб.). В C++20 параметр шаблона можно назвать явно:
+[]<typename T>(const std::vector<T>& values).
+
+## Сборка и запуск из командной строки (C++, ЛР 7)
+
+### g++ (C++20)
+
+`at
+g++ Lab02_OOP/air_flow_sensor.cpp Lab02_OOP/base_sensor.cpp Lab02_OOP/batch.cpp Lab02_OOP/calibration.cpp Lab02_OOP/downtime_fine_calculator.cpp Lab02_OOP/furnace.cpp Lab02_OOP/Lab02_OOP.cpp Lab02_OOP/money.cpp Lab02_OOP/processing_policy.cpp Lab02_OOP/shift_journal.cpp Lab02_OOP/steam_pressure_sensor.cpp Lab02_OOP/temperature_sensor.cpp -o Debug/lab07_cpp.exe -std=c++20 -Wall -Wextra
+Debug\lab07_cpp.exe
+`
+
+### MSBuild / Visual Studio 2019
+
+`at
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\MSBuild\Current\Bin\MSBuild.exe" Lab02_OOP.vcxproj /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+Lab02_OOP\x64\Debug\Lab02_OOP.exe
+`
+
+(или открыть Lab02_OOP.sln в Visual Studio и F5). Новые файлы processing_entry.hpp,
+shift_journal.hpp/.cpp, downtime_fine_calculator.hpp, payment.hpp добавлены в
+Lab02_OOP.vcxproj; в money.hpp добавлена Total(std::span<const Money>).

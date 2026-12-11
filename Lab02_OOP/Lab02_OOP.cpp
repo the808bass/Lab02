@@ -17,25 +17,47 @@
 // шаблонная функция Share с концептом Numeric; шаблонный класс CalibrationBench<T>
 // с ограничением std::derived_from<T, BaseSensor> и шаблонным методом TakeAll.
 // Стандарт C++20. Ни одного new/delete; шаблоны — целиком в заголовочных файлах.
+//
+// Лабораторная работа 7. Контейнеры, алгоритмы и лямбда-функции (C++).
+// Хранение переведено на стандартные контейнеры: std::vector<std::unique_ptr<BaseSensor>>
+// (массив демонстрации 11 ЛР 4 переведён в vector; объекты базового и производного
+// классов), std::array (плата за тонну по классам отходов), std::list (очередь партий),
+// std::map (накопленная плата по печам, структурное связывание), std::span (Total —
+// одна функция для vector/array/их части). Ручные циклы заменены алгоритмами
+// std::ranges: sort, find/find_if, min_element/max_element, copy/copy_if,
+// remove_if + erase и std::erase_if, transform, any_of, count_if, views::filter +
+// views::transform (ленивые представления). Условия, правила сравнения и преобразования
+// переданы лямбда-функциями; показан захват по значению и по ссылке и захват [this].
+// Способ оплаты штрафа за простой хранится в std::variant и обрабатывается std::visit
+// (шаблон Overloaded); поведение штрафа — в поле std::function, задаётся и заменяется
+// лямбдой; обобщённая лямбда (auto / requires) вызывается с разными типами.
 
 #include "air_flow_sensor.hpp"
 #include "base_sensor.hpp"
 #include "batch.hpp"
 #include "calibration.hpp"
 #include "domain_error.hpp"
+#include "downtime_fine_calculator.hpp"
 #include "furnace.hpp"
 #include "i_alarm_capable.hpp"
 #include "i_furnace_processing_policy.hpp"
 #include "money.hpp"
+#include "payment.hpp"
 #include "plant_math.hpp"
+#include "processing_entry.hpp"
 #include "processing_policy.hpp"
 #include "sensor_bench.hpp"
+#include "shift_journal.hpp"
 #include "steam_pressure_sensor.hpp"
 #include "temperature_sensor.hpp"
 
+#include <algorithm>
 #include <array>
 #include <iostream>
+#include <list>
+#include <map>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -638,6 +660,288 @@ int main()
         // tempBench.TakeAll(allBench);                  // НЕ СКОМПИЛИРУЕТСЯ: U=BaseSensor
         //                                               // НЕ наследник T=TemperatureSensor
     }
+
+    // ============================================================
+    Section("23. ЛР7 Контейнер std::vector: объекты базового и производного классов");
+    // Массив std::array<std::unique_ptr<BaseSensor>, 3> из демонстрации 11 (ЛР 4)
+    // переведён в std::vector: размер меняется во время работы (push_back добавляет).
+    // По значению объекты иерархии хранить нельзя: vector<BaseSensor> не скомпилируется
+    // (BaseSensor абстрактный), для неабстрактной базы была бы СРЕЗКА (ЛР 4).
+    // Хранят умные указатели на базу: вектор ВЛАДЕЕТ объектами — при уничтожении вектора
+    // уничтожаются и они; new/delete не нужны.
+    {
+        std::vector<std::unique_ptr<BaseSensor>> fund;
+        fund.push_back(std::make_unique<TemperatureSensor>("vec-temp", 820.0, 900.0));
+        fund.push_back(std::make_unique<AirFlowSensor>("vec-air", 150.0, "duct-1"));
+        fund.push_back(std::make_unique<SteamPressureSensor>("vec-steam", 11.0, 10.0));
+        fund.push_back(std::make_unique<TemperatureSensor>("vec-temp-2", 100.0));
+
+        for (const std::unique_ptr<BaseSensor>& sensor : fund)
+        {
+            std::cout << "  " << *sensor << "\n";    // operator<< из ЛР 6 -> виртуальный Describe()
+        }
+        std::cout << "vector size: " << fund.size() << " (push_back добавил четвёртый элемент)\n";
+        // std::vector<std::unique_ptr<BaseSensor>> copy = fund; // НЕ СКОМПИЛИРУЕТСЯ:
+        //                                                       // unique_ptr нельзя копировать
+        std::vector<std::unique_ptr<BaseSensor>> moved = std::move(fund);   // только переместить
+        std::cout << "after move: moved.size()=" << moved.size()
+            << ", fund.size()=" << fund.size() << "\n";
+    }
+
+    // ============================================================
+    Section("24. ЛР7 Контейнеры: std::array, std::list, std::map");
+    {
+        // std::array: плата за тонну по классу отходов — три класса, ВСЕГДА три значения,
+        // размер известен при компиляции; доступ по номеру.
+        enum class WasteClass
+        {
+            eHousehold,
+            eIndustrial,
+            eMedical,
+        };
+        const std::array<Money, 3> TON_FEE{
+            Money{ 250, 50 },
+            Money{ 400 },
+            Money{ 550 },
+        };
+        const WasteClass wasteClass = WasteClass::eIndustrial;
+        std::cout << "fee for industrial ton: " << TON_FEE[static_cast<std::size_t>(wasteClass)] << "\n";
+
+        // std::list: очередь партий на печь — партии встают в КОНЕЦ и уходят ИЗ СЕРЕДИНЫ
+        // (вставка/удаление в найденной позиции — быстрая операция списка).
+        std::list<std::string> batchQueue{ "household-100", "industrial-200", "household-101" };
+        batchQueue.push_back("medical-300");                        // в конец
+        auto emergency = std::ranges::find(batchQueue, std::string{ "household-101" });   // std::find: через operator==
+        if (emergency != batchQueue.end())
+        {
+            batchQueue.erase(emergency);                            // из середины — экстренная партия ушла на печь
+        }
+        std::cout << "batch queue:";
+        for (const std::string& batch : batchQueue)
+        {
+            std::cout << " " << batch;
+        }
+        std::cout << "\n";
+
+        // std::map: накопленная плата по номеру печи — справочник по ключу; обход
+        // идёт по ПОРЯДКУ ключей (упорядоченное дерево). operator[] СОЗДАЁТ элемент,
+        // если ключа нет: нет ключа — создаётся Money{}, затем +=.
+        std::map<int, Money> furnaceFees{
+            { 2, Money{ 400 } },
+            { 1, Money{ 250, 50 } },
+        };
+        furnaceFees[1] += Money{ 120 };                             // печь есть — прибавили
+        furnaceFees[3] += Money{ 90, 50 };                          // печи нет — создана и заполнена
+        for (const auto& [id, fee] : furnaceFees)                   // структурное связывание
+        {
+            std::cout << "  furnace #" << id << ": " << fee << "\n";
+        }
+        std::cout << "contains(4): " << furnaceFees.contains(4)
+            << "   [проверка ключа без его создания — contains/find]\n";
+    }
+
+    // ============================================================
+    Section("25. ЛР7 std::span: одна функция для разных контейнеров");
+    {
+        std::vector<Money> fees{
+            Money{ 250, 50 },
+            Money{ 120 },
+            Money{ 90, 50 },
+            Money{ 400 },
+        };
+        const std::array<Money, 3> TON_FEE{ Money{ 250, 50 }, Money{ 400 }, Money{ 550 } };
+
+        std::cout << "Total(fees) = " << Total(fees) << "\n";                       // весь vector
+        std::cout << "Total(first 2) = " << Total(std::span{ fees }.first(2)) << "\n";   // часть vector
+        std::cout << "Total(array) = " << Total(TON_FEE) << "\n";                   // std::array
+    }
+
+    // ============================================================
+    Section("26. ЛР7 Алгоритмы: сортировка и поиск");
+    // Журнал смены: записи о простое печи из-за дефектных партий (ЛР 7: vector по значению).
+    // Алгоритм ничего не знает о контейнере — работает через итераторы/диапазон.
+    std::vector<ProcessingEntry> entries{
+        { "Иванов",   "household",   0, true },
+        { "Петров",   "industrial", 12, false },
+        { "Сидорова", "medical",    40, false },
+        { "Козлов",   "industrial",  2, false },
+    };
+
+    // sort: правило сравнения — ЛЯМБДА, отвечает на вопрос «левый СТРОГО меньше правого?»
+    // и возвращает bool; с правилом <= («меньше или равно») сортировка ломается.
+    std::ranges::sort(entries, [](const ProcessingEntry& left, const ProcessingEntry& right) {
+        return left.downtimeMinutes < right.downtimeMinutes;
+    });
+    std::cout << "sorted by downtime:";
+    for (const ProcessingEntry& entry : entries)
+    {
+        std::cout << " " << entry.operatorName << "(" << entry.downtimeMinutes << ")";
+    }
+    std::cout << "\n";
+
+    // min/max_element: ПРОЕКЦИЯ вместо правила сравнения — какое поле сравнивать
+    const ProcessingEntry& longest = *std::ranges::max_element(entries, {}, &ProcessingEntry::downtimeMinutes);
+    const ProcessingEntry& shortest = *std::ranges::min_element(entries, {}, &ProcessingEntry::downtimeMinutes);
+    std::cout << "longest downtime: " << longest.operatorName
+        << " (" << longest.downtimeMinutes << " мин)\n";
+    std::cout << "shortest downtime: " << shortest.operatorName
+        << " (" << shortest.downtimeMinutes << " мин)\n";
+
+    // find_if: первая незакрытая запись с простоем больше 10 минут.
+    // Возвращает итератор на найденный элемент или end() — перед разыменованием ПРОВЕРЯТЬ.
+    auto firstBig = std::ranges::find_if(entries, [](const ProcessingEntry& entry) {
+        return entry.downtimeMinutes > 10 && !entry.closed;
+    });
+    if (firstBig != entries.end())
+    {
+        std::cout << "first big open downtime: " << firstBig->operatorName
+            << " (" << firstBig->downtimeMinutes << " мин)\n";
+    }
+
+    // ============================================================
+    Section("27. ЛР7 Алгоритмы: копирование, удаление, преобразование, проверка");
+    // copy_if: все незакрытые записи — в отдельный вектор. back_inserter при каждой записи
+    // вызывает push_back — без него алгоритм писал бы в пустой вектор за его границу.
+    std::vector<ProcessingEntry> openEntries;
+    std::ranges::copy_if(entries, std::back_inserter(openEntries), [](const ProcessingEntry& entry) {
+        return !entry.closed;
+    });
+    std::cout << "open entries copied: " << openEntries.size() << "\n";
+
+    // copy: копия целиком
+    std::vector<ProcessingEntry> archive;
+    std::ranges::copy(entries, std::back_inserter(archive));
+    std::cout << "archive copied: " << archive.size() << "\n";
+
+    // remove_if НИЧЕГО не удаляет: переставляет «оставшиеся» в начало и возвращает границу;
+    // удаляет хвост метод erase. После erase старые итераторы не используются.
+    auto removedRange = std::ranges::remove_if(entries, &ProcessingEntry::closed);   // проекция как предикат
+    entries.erase(removedRange.begin(), removedRange.end());
+    std::cout << "after remove_if+erase: " << entries.size() << " (закрытые убраны)\n";
+
+    // std::erase_if — то же самое одной функцией (C++20):
+    std::erase_if(openEntries, [](const ProcessingEntry& entry) { return entry.downtimeMinutes == 0; });
+
+    // transform: штраф за каждую минуту простоя — Money * int из ЛР 6, суммы собираются в vector
+    std::vector<Money> fines;
+    std::ranges::transform(entries, std::back_inserter(fines), [](const ProcessingEntry& entry) {
+        return Money{ 10 } * entry.downtimeMinutes;      // 10 руб. за минуту простоя
+    });
+    std::cout << "total fines: " << Total(fines) << "\n";
+
+    // any_of: есть ли простой дольше 30 минут (нужен внеочередной ремонт).
+    // Рядом — all_of («все ли») и none_of («ни одного»).
+    const bool repairNeeded = std::ranges::any_of(entries, [](const ProcessingEntry& entry) {
+        return entry.downtimeMinutes > 30;
+    });
+    std::cout << "repair needed: " << repairNeeded << "\n";
+
+    // Представления — ЛЕНИВЫЙ «взгляд»: строка с | ничего не вычисляет и не копирует,
+    // фильтр и преобразование выполняются при обходе в for. Представление смотрит на
+    // entries и не живёт дольше него. (Заголовок <ranges>.)
+    auto longDowntimeNames = entries
+        | std::views::filter([](const ProcessingEntry& entry) { return entry.downtimeMinutes > 10; })
+        | std::views::transform([](const ProcessingEntry& entry) { return entry.operatorName; });
+    std::cout << "operators with downtime > 10:";
+    for (const std::string& name : longDowntimeNames)
+    {
+        std::cout << " " << name;
+    }
+    std::cout << "\n";
+
+    // ============================================================
+    Section("28. ЛР7 Лямбда-захват: по значению и по ссылке; [this]");
+    int limit = 10;
+    // [limit] — КОПИЯ на момент создания лямбды (изменить копию внутри можно только с mutable)
+    auto byValue = [limit](const ProcessingEntry& entry) {
+        return entry.downtimeMinutes > limit;
+    };
+    // [&limit] — ССЫЛКА: лямбда видит текущее значение; она не живёт дольше переменной
+    auto byReference = [&limit](const ProcessingEntry& entry) {
+        return entry.downtimeMinutes > limit;
+    };
+    limit = 30;     // переменная изменилась ПОСЛЕ создания лямбд
+    std::cout << "count byValue (>10): " << std::ranges::count_if(entries, byValue) << "\n";
+    std::cout << "count byReference (>30): " << std::ranges::count_if(entries, byReference) << "\n";
+    // [=] и [&] захватывают всё, что используется в теле; лучше перечислять захваченное явно:
+    // так видно, от чего зависит лямбда.
+
+    // Захват [this] в методе класса: лямбда внутри ShiftJournal::CountOverGrace видит
+    // закрытое поле m_graceMinutes через this. [this] захватывает УКАЗАТЕЛЬ, а не копию
+    // объекта: лямбда не должна жить дольше объекта (здесь — живёт внутри метода).
+    ShiftJournal journal;
+    journal.AddEntry({ "Иванов",   "household",   2, true });
+    journal.AddEntry({ "Петров",   "industrial", 12, false });
+    journal.AddEntry({ "Сидорова", "medical",    40, false });
+    std::cout << "over grace minutes: " << journal.CountOverGrace() << "\n";
+
+    // ============================================================
+    Section("29. ЛР7 std::variant: оплата штрафа за простой");
+    // У способа оплаты свои данные; variant хранит РОВНО ОДНО значение из перечисленных
+    // типов. Обработка — std::visit: вызывает лямбду с тем типом, который сейчас хранится;
+    // у каждого типа своя лямбда, собрать их в одну помогает шаблон Overloaded (payment.hpp).
+    std::vector<Payment> payments{
+        CashPayment{ Money{ 120 } },
+        CardPayment{ Money{ 400 }, "4421" },
+        Waiver{ "внутренний заказ" },
+    };
+    for (const Payment& payment : payments)
+    {
+        std::visit(Overloaded{
+            [](const CashPayment& cash) {
+                std::cout << "наличными " << cash.amount << "\n";
+            },
+            [](const CardPayment& card) {
+                std::cout << "картой *" << card.lastDigits << " " << card.amount << "\n";
+            },
+            [](const Waiver& waiver) {
+                std::cout << "списан: " << waiver.reason << "\n";
+            },
+        }, payment);
+    }
+    // Если забыть обработать один из типов — программа НЕ СКОМПИЛИРУЕТСЯ; цепочка if по
+    // полю-флагу такой проверки не даёт. Иерархия (ЛР 5) удобна, когда добавляются ВИДЫ
+    // объектов; variant — когда набор видов фиксирован и добавляются ОПЕРАЦИИ.
+
+    // ============================================================
+    Section("30. ЛР7 std::function в поле и обобщённая лямбда");
+    // Поле std::function<Money(int)> хранит что угодно, что можно вызвать с int и получить
+    // Money. Поведение задаётся лямбдой и ЗАМЕНЯЕТСЯ другой лямбдой — по выводу видна смена.
+    DowntimeFineCalculator calculator{ [](int minutes) { return Money{ 10 } * minutes; } };
+    std::cout << "FineFor(12) = " << calculator.FineFor(12) << "\n";            // 120,00
+    // льготный тариф: 5 руб. за минуту, но не больше 100 руб. (std::min через operator< от <=>)
+    calculator.SetPolicy([](int minutes) {
+        return std::min(Money{ 5 } * minutes, Money{ 100 });
+    });
+    std::cout << "FineFor(12) = " << calculator.FineFor(12) << "\n";            // 60,00
+    std::cout << "FineFor(40) = " << calculator.FineFor(40) << "\n";            // 100,00 — потолок
+
+    // Обобщённая лямбда: параметр auto делает лямбду ШАБЛОНОМ — её operator()
+    // инстанцируется для каждого типа аргумента, как шаблонная функция из ЛР 6.
+    auto printAll = [](const auto& container) {
+        for (const auto& element : container)
+        {
+            std::cout << element << "; ";
+        }
+        std::cout << "\n";
+    };
+    const std::list<std::string> queueSnapshot{ "household-100", "industrial-200", "medical-300" };
+    printAll(fines);            // std::vector<Money>
+    printAll(queueSnapshot);    // std::list<std::string>
+
+    // Обобщённая лямбда в std::visit: несколько вариантов обрабатываются одинаково.
+    // if constexpr с requires проверяет НА КОМПИЛЯЦИИ, есть ли поле amount у конкретного типа.
+    Money paid{};
+    for (const Payment& payment : payments)
+    {
+        std::visit([&paid](const auto& concrete) {
+            if constexpr (requires { concrete.amount; })
+            {
+                paid += concrete.amount;        // наличные и карта; списание без суммы — мимо
+            }
+        }, payment);
+    }
+    std::cout << "paid = " << paid << "\n";     // 520,00: наличные + карта
 
     std::cout << "\nStatic total created: " << BaseSensor::GetTotalCreated()
         << ", instance count at end: " << BaseSensor::GetInstanceCount() << "\n";
