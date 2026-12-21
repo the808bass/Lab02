@@ -41,7 +41,16 @@ namespace Incinerator
             var furnace = new Furnace(3, "Furnace-C");
             var batch = new Batch(101, "industrial");
             batch.AssignFurnace(furnace);
-            batch.StartProcessing();
+            // ЛР 5: раньше CanProcess печатал сообщение + false и партия молча отказывалась;
+            // теперь StartProcessing БРОСАЕТ FurnaceNotRunningException — перехватываем там, где понятно, что делать.
+            try
+            {
+                batch.StartProcessing();
+            }
+            catch (FurnaceNotRunningException e)
+            {
+                Console.WriteLine("перехвачено FurnaceNotRunningException: " + e.Message);
+            }
             Console.WriteLine(batch);
             Console.WriteLine();
         }

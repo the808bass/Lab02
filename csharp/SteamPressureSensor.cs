@@ -2,8 +2,10 @@ using System;
 
 namespace Incinerator
 {
-    /// <summary>Наследник: датчик давления пара. sealed — от класса нельзя наследоваться.</summary>
-    public sealed class SteamPressureSensor : BaseSensor
+    /// <summary>Наследник: датчик давления пара. sealed — от класса нельзя наследоваться.
+    /// МНОЖЕСТВЕННОЕ НАСЛЕДОВАНИЕ в C#: class SteamPressureSensor : BaseSensor, IAlarmCapable.
+    /// Реализует IAlarmCapable и стандартный IComparable (через базу).</summary>
+    public sealed class SteamPressureSensor : BaseSensor, IAlarmCapable
     {
         public double MaxPressure { get; set; } // bar
 
@@ -17,6 +19,14 @@ namespace Incinerator
         public override double ApplyCalibration(double rawValue) => Calibration.Apply(rawValue);
 
         public bool IsOverpressure => _value > MaxPressure;
+
+        // РАННЕЕ связывание в C#: метод, СКРЫТЫЙ словом new (не override)
+        public new string GetKind() => "датчик давления пара";
+
+        // ---- реализация интерфейса IAlarmCapable ----
+        public bool IsAlarmActive => IsOverpressure;                                  // давление выше допустимого
+        public string GetAlarmMessage() =>
+            $"{Name}: переполнение, давление {_value} выше допустимого {MaxPressure}";
 
         // переопределение БЕЗ вызова метода базового класса
         public override string Describe() => $"SteamPressure {Name} {_value} {Unit}" + (IsOverpressure ? " [OVERPRESSURE]" : "");
