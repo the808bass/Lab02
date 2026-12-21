@@ -8,6 +8,15 @@
 // раннее и позднее связывание; dynamic_cast; объект поведения в std::unique_ptr на интерфейс;
 // проверки правил предметной области переведены на исключения (дерево DomainError);
 // деструкторы и перемещающие операции noexcept. Ни одного new/delete.
+//
+// Лабораторная работа 6. Статический полиморфизм (C++).
+// Добавлены перегрузка методов FindSensor (одно имя — три версии); значимый класс Money
+// с перегруженными операторами (+ и +=, * и *=, == и <=>) и explicit-конструктором;
+// дружественная функция operator<< (Money — доступ к закрытым копейкам) и operator<<
+// для иерархии (через ссылку на абстрактный класс выводится описание настоящего типа);
+// шаблонная функция Share с концептом Numeric; шаблонный класс CalibrationBench<T>
+// с ограничением std::derived_from<T, BaseSensor> и шаблонным методом TakeAll.
+// Стандарт C++20. Ни одного new/delete; шаблоны — целиком в заголовочных файлах.
 
 #include "air_flow_sensor.hpp"
 #include "base_sensor.hpp"
@@ -17,7 +26,10 @@
 #include "furnace.hpp"
 #include "i_alarm_capable.hpp"
 #include "i_furnace_processing_policy.hpp"
+#include "money.hpp"
+#include "plant_math.hpp"
 #include "processing_policy.hpp"
+#include "sensor_bench.hpp"
 #include "steam_pressure_sensor.hpp"
 #include "temperature_sensor.hpp"
 
@@ -490,6 +502,141 @@ int main()
         {
             std::cout << "  перехвачено NoFurnaceAssigned: " << error.what() << "\n";
         }
+    }
+
+    // ============================================================
+    Section("18. ЛР6 Перегрузка методов: Furnace::FindSensor");
+    // ПЕРЕГРУЗКА — несколько методов с одним именем и разными параметрами.
+    // Одно действие «найти датчик» — три версии: по виду, по инвентарному номеру, по имени.
+    // Конструкторы уже перегружались в ЛР 2 и ЛР 4; здесь перегружены ОБЫЧНЫЕ методы.
+    // Версию выбирает компилятор по типу аргумента ещё до запуска (статический полиморфизм);
+    // тип возвращаемого значения в выборе не участвует.
+    {
+        Furnace furnace{ 12, "Find-Furnace" };
+        furnace.AddSensor(SensorType::eTemperature, 850.0);
+        furnace.AddSensor(SensorType::eAirFlow, 150.0);
+        furnace.AddSensor(SensorType::eSteamPressure, 9.0);
+
+        const BaseSensor* byType = furnace.FindSensor(SensorType::eAirFlow);   // версия 1: SensorType
+        std::cout << "FindSensor(eAirFlow) -> " << (byType ? byType->FullLabel() : "nullptr") << "\n";
+
+        const int number = byType->GetInventoryNumber();
+        const BaseSensor* byNumber = furnace.FindSensor(number);               // версия 2: int
+        std::cout << "FindSensor(" << number << ") -> "
+            << (byNumber ? byNumber->FullLabel() : "nullptr") << "\n";
+
+        const BaseSensor* byName = furnace.FindSensor("temperature");          // версия 3: строка
+        std::cout << "FindSensor(\"temperature\") -> "
+            << (byName ? byName->FullLabel() : "nullptr") << "\n";
+
+        const BaseSensor* missing = furnace.FindSensor("no-such-sensor");
+        std::cout << "FindSensor(\"no-such-sensor\") -> "
+            << (missing != nullptr ? "found" : "nullptr (датчика нет)") << "\n";
+    }
+
+    // ============================================================
+    Section("19. ЛР6 Операторы значимого класса Money");
+    // Деньги хранят копейки и ведут себя как числа: складываются, умножаются, сравниваются.
+    // Составные операторы (+=, *=) — МЕТОДЫ: меняют левый объект и возвращают ссылку на него.
+    // Бинарные (+, *) — СВОБОДНЫЕ ФУНКЦИИ-ДРУЗЬЯ: создают новый объект, операнды равноправны.
+    // operator<=> = default даёт все шесть сравнений; == объявлен явно; != выводится из == (C++20).
+    // explicit у конструктора запрещает неявное превращение числа в сумму.
+    std::cout << std::boolalpha;                        // печатать bool словами, а не 1 и 0
+    const Money fine{ 10 };                             // штраф 10 руб. в день за превышение выбросов
+    const Money processingFee{ 250, 50 };               // плата за переработку 250 руб. 50 коп.
+    // Money implicit = 10;                             // НЕ СКОМПИЛИРУЕТСЯ: explicit запрещает неявное
+    //                                                  // превращение числа в сумму незаметно
+
+    Money invoice = fine * 12 + processingFee;          // * и + — свободные функции: создают НОВЫЙ объект
+    invoice += Money{ 0, 99 };                          // += — метод: меняет сам объект
+    std::cout << "invoice = fine * 12 + processingFee + 0.99 -> " << invoice << "\n";
+    std::cout << "5 * fine -> " << 5 * fine
+        << "   [operator*(int, Money): работает и в обратном порядке]\n";
+    std::cout << "fine < processingFee: " << (fine < processingFee) << "\n";
+    std::cout << "fine == Money{10, 0}: " << (fine == Money{ 10, 0 }) << "\n";
+    std::cout << "fine != processingFee: " << (fine != processingFee) << "\n";
+
+    // ============================================================
+    Section("20. ЛР6 Дружественная функция: operator<< для Money и для иерархии");
+    // operator<< не может быть методом Money: его ЛЕВЫЙ операнд — поток, а не сумма.
+    // Значит это свободная функция, но ей нужны закрытые копейки — класс сам объявляет её ДРУГОМ.
+    // Инкапсуляция не нарушается: friend пишется внутри класса, снаружи «сделать себя другом» нельзя.
+    {
+        const Money deposit{ 1500, 25 };
+        std::cout << "deposit: " << deposit << "   [оператору видны закрытые копейки]\n";
+
+        // operator<< для иерархии ЛР 4: оператор НЕ может быть виртуальным (свободная функция),
+        // поэтому описание настоящего типа выбирает виртуальный Describe().
+        // Оба вида полиморфизма сочетаются: оператор выбран статически (по типам аргументов),
+        // внутри него работает динамический выбор Describe() по настоящему типу объекта.
+        std::array<std::unique_ptr<BaseSensor>, 3> sensors{};
+        sensors[0] = std::make_unique<TemperatureSensor>("out-temp", 820.0, 900.0);
+        sensors[1] = std::make_unique<AirFlowSensor>("out-air", 150.0, "duct-1");
+        sensors[2] = std::make_unique<SteamPressureSensor>("out-steam", 11.0, 10.0);
+
+        std::cout << "-- std::cout << *sensor через указатель на абстрактный BaseSensor:\n";
+        for (const std::unique_ptr<BaseSensor>& sensor : sensors)
+        {
+            std::cout << "  " << *sensor << "\n";
+        }
+    }
+
+    // ============================================================
+    Section("21. ЛР6 Шаблонная функция с концептом: Share");
+    // Одна формула «доля, %», а типы разные: массы отходов — double, счётчики партий — int.
+    // Вместо двух одинаковых функций — шаблон: компилятор создаёт версию на каждый тип
+    // (инстанцирование). Концепт Numeric отклоняет неподходящие типы при компиляции.
+    const double ashMass = 12.5;             // золы за смену, кг
+    const double inputMass = 50.0;           // исходная масса отходов, кг
+    const int processed = 7;                 // партий переработано
+    const int total = 8;                     // партий поступило
+    std::cout << "Share(12.5, 50.0) = " << Share(ashMass, inputMass)
+        << "%   [создана Share<double>]\n";
+    std::cout << "Share(7, 8) = " << Share(processed, total)
+        << "%   [создана Share<int>]\n";
+    // Share(std::string{ "3" }, std::string{ "12" });  // НЕ СКОМПИЛИРУЕТСЯ:
+    //                                                  // концепт Numeric не пускает std::string
+    // Share(3, 12.0);                                  // НЕ СКОМПИЛИРУЕТСЯ:
+    //                                                  // из аргументов выводятся разные T (int и double)
+
+    // ============================================================
+    Section("22. ЛР6 Шаблонный класс: SensorBench<T>");
+    // Требование к типу — концепт std::derived_from<T, BaseSensor> (абстрактный класс ЛР 4).
+    // Add, Size, CountAlarmActive, operator[] — ОБЫЧНЫЕ методы (тип задан параметром класса T);
+    // TakeAll — ШАБЛОННЫЙ МЕТОД: свой параметр U помимо T (перекладывает датчики из более
+    // узкого стенда в более общий). Шаблон используется с тремя типами; целиком в заголовке.
+    {
+        SensorBench<TemperatureSensor> tempBench{ "temperature-bench" };
+        tempBench.Add(std::make_unique<TemperatureSensor>("bench-temp-1", 20.0, 100.0));
+        tempBench.Add(std::make_unique<TemperatureSensor>("bench-temp-2", 150.0, 100.0));   // перегрет
+
+        SensorBench<AirFlowSensor> airBench{ "airflow-bench" };
+        airBench.Add(std::make_unique<AirFlowSensor>("bench-air", 120.0, "duct-2"));
+
+        std::cout << "tempBench: size=" << tempBench.Size()
+            << ", alarmActive=" << tempBench.CountAlarmActive()
+            << "   [bench-temp-2 перегрет]\n";
+        std::cout << "airBench: size=" << airBench.Size()
+            << ", alarmActive=" << airBench.CountAlarmActive()
+            << "   [AirFlowSensor не реализует IAlarmCapable]\n";
+
+        // operator[] возвращает TemperatureSensor&, а НЕ BaseSensor&: метод наследника
+        // доступен без dynamic_cast — тип известен точно (выигрыш статического полиморфизма)
+        std::cout << "tempBench[0].GetWarningThreshold()=" << tempBench[0].GetWarningThreshold() << "\n";
+
+        SensorBench<BaseSensor> allBench{ "all-bench" };
+        allBench.TakeAll(tempBench);        // шаблонный метод: U = TemperatureSensor — наследник BaseSensor
+        allBench.TakeAll(airBench);         // U = AirFlowSensor
+        std::cout << "after TakeAll: allBench size=" << allBench.Size()
+            << ", tempBench size=" << tempBench.Size()
+            << " (более узкие стенды опустели)\n";
+        std::cout << "allBench.CountAlarmActive()=" << allBench.CountAlarmActive() << "\n";
+        std::cout << "allBench[0].Describe(): " << allBench[0].Describe() << "\n";
+
+        // SensorBench<Calibration> bad{ "bad" };        // НЕ СКОМПИЛИРУЕТСЯ: Calibration
+        //                                               // НЕ наследник BaseSensor (std::derived_from)
+        // tempBench.TakeAll(allBench);                  // НЕ СКОМПИЛИРУЕТСЯ: U=BaseSensor
+        //                                               // НЕ наследник T=TemperatureSensor
     }
 
     std::cout << "\nStatic total created: " << BaseSensor::GetTotalCreated()

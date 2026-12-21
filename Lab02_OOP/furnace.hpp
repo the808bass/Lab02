@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace incinerator
 {
@@ -42,6 +43,15 @@ namespace incinerator
         void AddSensor(SensorType type, double initialValue);
         void UpdateTemperature(double value);
         void SetState(State state);
+
+        // ---- ЛР 6: ПЕРЕГРУЗКА МЕТОДОВ (не конструкторов, они уже были в ЛР 2 и ЛР 4) ----
+        // Одно действие «найти датчик», три версии: по виду, по инвентарному номеру, по имени.
+        // Версии различаются типами параметров; тип возвращаемого значения в выборе не участвует.
+        // Какую версию вызвать, компилятор решает ПРИ КОМПИЛЯЦИИ по типам аргументов —
+        // статический полиморфизм (в отличие от виртуальных методов ЛР 5).
+        [[nodiscard]] const BaseSensor* FindSensor(SensorType type) const;         // по виду датчика
+        [[nodiscard]] const BaseSensor* FindSensor(int inventoryNumber) const;     // по инвентарному номеру
+        [[nodiscard]] const BaseSensor* FindSensor(std::string_view name) const;   // по имени
 
         // ЧИСТАЯ ПРОВЕРКА (без вывода, noexcept): можно ли сейчас обрабатывать партию.
         // Решение принимает ОБЪЕКТ ПОВЕДЕНИЯ m_processingPolicy, печь его не знает.

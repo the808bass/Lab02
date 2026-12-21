@@ -232,4 +232,11 @@ namespace incinerator
         std::cout << "PrintSensorDetails: " << sensor.Describe() << "\n";
     }
 
+    // ЛР 6: operator<< для иерархии — вся работа поручена виртуальному Describe(),
+    // поэтому через BaseSensor& печатается описание настоящего типа объекта.
+    std::ostream& operator<<(std::ostream& out, const BaseSensor& sensor)
+    {
+        return out << sensor.Describe();
+    }
+
 } // namespace incinerator

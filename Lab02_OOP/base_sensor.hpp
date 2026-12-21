@@ -3,6 +3,7 @@
 #include "calibration.hpp"
 
 #include <cstddef>
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -93,5 +94,14 @@ namespace incinerator
 
     // свободная функция, которой передают текущий объект (this) изнутри класса
     void PrintSensorDetails(const BaseSensor& sensor);
+
+    // ЛР 6: оператор вывода для иерархии. Это СВОБОДНАЯ ФУНКЦИЯ, не метод:
+    // левый операнд у неё — поток, а не датчик. Оператор не может быть виртуальным,
+    // поэтому описание настоящего типа объекта он поручает виртуальному Describe():
+    // через ссылку на абстрактный класс печатается описание НАСТОЯЩЕГО типа
+    // (статический выбор оператора, внутри — позднее связывание).
+    // friend здесь НЕ нужен: Describe() открытый. Друг нужен только тогда,
+    // когда без доступа к закрытым членам функцию не написать (как у Money).
+    std::ostream& operator<<(std::ostream& out, const BaseSensor& sensor);
 
 } // namespace incinerator
