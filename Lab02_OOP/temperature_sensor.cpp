@@ -63,7 +63,7 @@ namespace incinerator
         return *this;
     }
 
-    TemperatureSensor::~TemperatureSensor()
+    TemperatureSensor::~TemperatureSensor() noexcept
     {
         std::cout << "[TemperatureSensor] dtor\n";
     }
@@ -95,6 +95,24 @@ namespace incinerator
         return BaseSensor::Describe()
             + ", warningThreshold=" + std::to_string(m_warningThreshold)
             + (IsOverheating() ? " [OVERHEATING]" : "");
+    }
+
+    std::string TemperatureSensor::GetKind() const
+    {
+        // СКРЫВАЕТ BaseSensor::GetKind (не override): видна только при вызове по TemperatureSensor
+        return "температурный датчик";
+    }
+
+    bool TemperatureSensor::IsAlarmActive() const
+    {
+        // реализация контракта IAlarmCapable
+        return IsOverheating();
+    }
+
+    std::string TemperatureSensor::GetAlarmMessage() const
+    {
+        return GetName() + ": перегрев, температура " + std::to_string(m_value)
+            + " выше порога " + std::to_string(m_warningThreshold);
     }
 
     double TemperatureSensor::GetWarningThreshold() const

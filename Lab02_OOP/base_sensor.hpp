@@ -29,7 +29,7 @@ namespace incinerator
         BaseSensor(BaseSensor&& other) noexcept;                        // конструктор перемещения
         BaseSensor& operator=(const BaseSensor& other);                 // присваивание копированием (глубокое)
         BaseSensor& operator=(BaseSensor&& other) noexcept;             // присваивание перемещением
-        virtual ~BaseSensor();                                          // ВИРТУАЛЬНЫЙ деструктор
+        virtual ~BaseSensor() noexcept;                                 // ВИРТУАЛЬНЫЙ деструктор, noexcept
 
         // ---- чисто виртуальные методы (= 0): наследник обязан реализовать ----
         [[nodiscard]] virtual SensorType GetType() const = 0;                       // вид датчика
@@ -41,6 +41,10 @@ namespace incinerator
         [[nodiscard]] virtual std::string Describe() const;
 
         // ---- обычные геттеры/методы ----
+        // НЕВИРТУАЛЬНЫЙ метод: выбирается при компиляции по типу указателя/ссылки (раннее связывание).
+        // Наследник может СКРЫТЬ его (hiding), но не переопределить (override); через BaseSensor&
+        // всегда выполняется версия BaseSensor::GetKind, а не версия наследника.
+        [[nodiscard]] std::string GetKind() const;
         [[nodiscard]] std::string GetName() const;
         [[nodiscard]] double GetValue() const;
         [[nodiscard]] int GetInventoryNumber() const;

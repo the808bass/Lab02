@@ -20,7 +20,7 @@ namespace incinerator
         };
 
         Batch(int id, const std::string& wasteClass);
-        ~Batch();
+        ~Batch() noexcept;
 
         [[nodiscard]] int GetId() const;
         [[nodiscard]] Status GetStatus() const;

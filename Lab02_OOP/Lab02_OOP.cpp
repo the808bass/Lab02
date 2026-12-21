@@ -2,12 +2,22 @@
 // Абстрактный базовый класс BaseSensor + наследники; конструкторы и копирование;
 // строки; this; статические члены; virtual-деструктор; override/final; Clone.
 // Продолжение ЛР 3: только умные указатели, ручное выделение памяти не используется.
+//
+// Лабораторная работа 5. Полиморфизм (C++).
+// Добавлены интерфейсы IAlarmCapable + IFurnaceProcessingPolicy; множественное наследование;
+// раннее и позднее связывание; dynamic_cast; объект поведения в std::unique_ptr на интерфейс;
+// проверки правил предметной области переведены на исключения (дерево DomainError);
+// деструкторы и перемещающие операции noexcept. Ни одного new/delete.
 
 #include "air_flow_sensor.hpp"
 #include "base_sensor.hpp"
 #include "batch.hpp"
 #include "calibration.hpp"
+#include "domain_error.hpp"
 #include "furnace.hpp"
+#include "i_alarm_capable.hpp"
+#include "i_furnace_processing_policy.hpp"
+#include "processing_policy.hpp"
 #include "steam_pressure_sensor.hpp"
 #include "temperature_sensor.hpp"
 
@@ -16,6 +26,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace incinerator;
 
@@ -242,6 +253,244 @@ int main()
         batch.Close();
     }
     std::cout << "batch destroyed, furnace still alive: " << sharedFurnace->GetName() << "\n";
+
+    // ============================================================
+    Section("13. ЛР5 Интерфейс IAlarmCapable + работа через интерфейс");
+    // Интерфейс — только чисто виртуальные методы + virtual ~IAlarmCapable() noexcept = default; полей нет.
+    // Реализуют ДВА класса: TemperatureSensor и SteamPressureSensor. AirFlowSensor — нет.
+    {
+        TemperatureSensor temp{ "oven-temp", 850.0, 800.0 };        // перегрет -> тревога
+        SteamPressureSensor steam{ "boiler-steam", 9.0, 10.0 };     // давление ок -> норма
+
+        std::cout << "-- вызовы через интерфейс IAlarmCapable& (конкретные классы неизвестны):\n";
+        std::cout << "TemperatureSensor:\n";
+        ReportAlarm(temp);                 // ReportAlarm работает через интерфейс
+        std::cout << "SteamPressureSensor:\n";
+        ReportAlarm(steam);
+
+        // множественное наследование: TemperatureSensor : BaseSensor + IAlarmCapable
+        BaseSensor& asSensor = temp;                 // та же часть объекта...
+        IAlarmCapable& asAlarm = temp;               // ...через другой базовый интерфейс
+        std::cout << "through BaseSensor& Describe(): " << asSensor.Describe() << "\n";
+        std::cout << "through IAlarmCapable& IsAlarmActive(): " << asAlarm.IsAlarmActive() << "\n";
+    }
+
+    // ============================================================
+    Section("14. ЛР5 Раннее и позднее связывание");
+    // Раннее: НЕвиртуальный метод выбирается при компиляции по типу указателя/ссылки.
+    // Позднее: виртуальный метод выбирается во время работы по настоящему типу объекта (vtable).
+    {
+        TemperatureSensor temp{ "temp", 500.0, 900.0 };
+        BaseSensor& baseRef = temp;
+
+        std::cout << "GetKind (NON-virtual):\n";
+        std::cout << "  baseRef.GetKind()  -> " << baseRef.GetKind()
+            << "   [РАННЕЕ связывание: BaseSensor::GetKind]\n";
+        std::cout << "  temp.GetKind()     -> " << temp.GetKind()
+            << "   [скрытие hiding: TemperatureSensor::GetKind, не override]\n";
+
+        std::cout << "Describe (VIRTUAL):\n";
+        std::cout << "  baseRef.Describe() -> " << baseRef.Describe()
+            << "\n   [ПОЗДНЕЕ связывание: TemperatureSensor::Describe]\n";
+        std::cout << "  temp.Describe()    -> " << temp.Describe() << "\n";
+    }
+
+    // ============================================================
+    Section("15. ЛР5 Проверка типа во время выполнения: dynamic_cast");
+    // dynamic_cast к указателю возвращает nullptr, если объект не того типа.
+    // Проверка уместна на границе: «умеет ли объект это вообще».
+    // Цепочка if-книга/иначе-если-журнал/иначе-если-справочник — признак, что нужен виртуальный метод.
+    {
+        std::vector<std::unique_ptr<BaseSensor>> sensors{};
+        sensors.push_back(std::make_unique<TemperatureSensor>("temp", 850.0, 800.0));
+        sensors.push_back(std::make_unique<AirFlowSensor>("air", 150.0, "duct-1"));   // НЕ IAlarmCapable
+        sensors.push_back(std::make_unique<SteamPressureSensor>("steam", 11.0, 10.0));
+
+        std::cout << "-- отбор для аварийного списка только тех, кто реализует IAlarmCapable:\n";
+        for (const std::unique_ptr<BaseSensor>& sensor : sensors)
+        {
+            // dynamic_cast<IAlarmCapable*>(BaseSensor*) -> nullptr, если интерфейс не реализован
+            if (auto* alarm = dynamic_cast<IAlarmCapable*>(sensor.get()))
+            {
+                std::cout << "  " << sensor->GetName() << ": реализует IAlarmCapable, "
+                    << "IsAlarmActive()=" << alarm->IsAlarmActive() << "\n";
+            }
+            else
+            {
+                std::cout << "  " << sensor->GetName() << ": НЕ реализует IAlarmCapable, пропуск\n";
+            }
+        }
+
+        // каст к ссылке бросает std::bad_cast при несоответствии (в отличие от nullptr для указателя)
+        try
+        {
+            BaseSensor& plainAir = *sensors[1];
+            IAlarmCapable& alarmRef = dynamic_cast<IAlarmCapable&>(plainAir);   // бросит std::bad_cast
+            (void)alarmRef;
+        }
+        catch (const std::bad_cast& error)
+        {
+            std::cout << "  dynamic_cast к ссылке на нереализующий объект -> std::bad_cast: "
+                << error.what() << "\n";
+        }
+    }
+
+    // ============================================================
+    Section("16. ЛР5 Конфигурирование объекта поведения");
+    // Печь не решает сама, можно ли обрабатывать; правило — в объекте поведения IFurnaceProcessingPolicy.
+    // Объект хранит объект поведения в std::unique_ptr<IFurnaceProcessingPolicy>.
+    // Две реализации: StandardProcessingPolicy и MaintenanceProcessingPolicy. Динамическая замена.
+    {
+        Furnace furnace{ 7, "Policy-Furnace" };
+        furnace.SetState(Furnace::State::eIdle);   // печь ПРОСТАИВАЕТ
+
+        std::cout << "state=eIdle\n";
+        std::cout << "-- статическое конфигурирование по умолчанию: объект поведения задан при создании\n";
+        std::cout << "  policy: " << furnace.GetProcessingPolicy().DescribePolicy() << "\n";
+        std::cout << "  CanProcess()=" << furnace.CanProcess() << "\n";
+
+        std::cout << "-- ДИНАМИЧЕСКОЕ конфигурирование: заменяем объект поведения во время работы\n";
+        furnace.SetProcessingPolicy(std::make_unique<MaintenanceProcessingPolicy>());
+        std::cout << "  policy: " << furnace.GetProcessingPolicy().DescribePolicy() << "\n";
+        std::cout << "  CanProcess()=" << furnace.CanProcess()
+            << "   [поведение изменилось, сама печь не менялась]\n";
+
+        // а с партией: в простое при обычной политике StartProcessing бросает, при обслуживании — нет
+        std::shared_ptr<Furnace> sharedFurnace = std::make_shared<Furnace>(8, "Batch-Furnace");
+        sharedFurnace->SetState(Furnace::State::eIdle);
+        Batch batch(200, "household");
+        batch.AssignFurnace(sharedFurnace);
+
+        std::cout << "-- партия на простаивающей печи, обычная политика:\n";
+        try
+        {
+            batch.StartProcessing();
+            std::cout << "  запущена\n";
+        }
+        catch (const FurnaceNotRunning& error)
+        {
+            std::cout << "  перехвачено FurnaceNotRunning: " << error.what() << "\n";
+        }
+
+        std::cout << "-- та же печь, партия, но объект поведения заменён на MaintenanceProcessingPolicy:\n";
+        sharedFurnace->SetProcessingPolicy(std::make_unique<MaintenanceProcessingPolicy>());
+        try
+        {
+            batch.StartProcessing();
+            std::cout << "  запущена [поведение изменилось подстановкой объекта поведения]\n";
+        }
+        catch (const FurnaceNotRunning& error)
+        {
+            std::cout << "  перехвачено FurnaceNotRunning: " << error.what() << "\n";
+        }
+    }
+
+    // ============================================================
+    Section("17. ЛР5 Исключения предметной области");
+    // Проверки правил ЛР 2, которые раньше выводили сообщение или молча отказывали, теперь бросают исключение.
+    // Собственные классы наследуют DomainError : std::runtime_error.
+    // Обработчики catch идут от ЧАСТНОГО типа к ОБЩЕМУ; исключения ловятся по const&; нет пустых catch и catch(...).
+    // По выводу видно и успешное действие, и перехваченное нарушение правила.
+    {
+        TemperatureSensor sensor{ "exc-temp", 100.0, 900.0 };
+
+        std::cout << "-- успешное действие:\n";
+        try
+        {
+            sensor.TakeReading(250.0);                 // проверка пройдена
+            std::cout << "  TakeReading(250) ок, value=" << sensor.GetValue() << "\n";
+            std::cout << "  noexcept-деструкторы и noexcept-перемещения: см. объявления классов\n";
+        }
+        catch (const InvalidReading& error)             // частный тип — первым
+        {
+            std::cout << "  перехвачено InvalidReading: " << error.what() << "\n";
+        }
+        catch (const DomainError& error)                // общий доменный — следом
+        {
+            std::cout << "  перехвачено DomainError: " << error.what() << "\n";
+        }
+        catch (const std::exception& error)             // самый общий — последним
+        {
+            std::cout << "  перехвачено std::exception: " << error.what() << "\n";
+        }
+
+        std::cout << "-- нарушение правила «показание не может быть отрицательным» (правило ЛР 2):\n";
+        try
+        {
+            sensor.TakeReading(-5.0);                  // БРОСАЕТ InvalidReading
+            std::cout << "  недостижимо\n";
+        }
+        catch (const InvalidReading& error)
+        {
+            std::cout << "  перехвачено InvalidReading: " << error.what()
+                << "; value сохранилось=" << sensor.GetValue() << " (строгая гарантия)\n";
+        }
+        catch (const DomainError& error)
+        {
+            std::cout << "  перехвачено DomainError: " << error.what() << "\n";
+        }
+
+        std::cout << "-- нарушение правила «null-калибровка не допускается» (правило ЛР 2):\n";
+        try
+        {
+            sensor.SetCalibration(nullptr);            // БРОСАЕТ NullCalibration
+        }
+        catch (const NullCalibration& error)
+        {
+            std::cout << "  перехвачено NullCalibration: " << error.what() << "\n";
+        }
+
+        std::cout << "-- нарушение правила «температура печи не выше 1200» (правило ЛР 2):\n";
+        Furnace furnace{ 9, "Hot-Furnace" };
+        try
+        {
+            furnace.UpdateTemperature(1500.0);         // БРОСАЕТ TemperatureLimitExceeded
+        }
+        catch (const TemperatureLimitExceeded& error)
+        {
+            std::cout << "  перехвачено TemperatureLimitExceeded: " << error.what() << "\n";
+        }
+
+        std::cout << "-- нарушение правила «не более kMaxSensors датчиков» (правило ЛР 2):\n";
+        Furnace small{ 10, "Small-Furnace" };
+        try
+        {
+            for (int i = 0; i < static_cast<int>(Furnace::kMaxSensors) + 1; ++i)
+            {
+                small.AddSensor(SensorType::eTemperature, 0.0);   // на последнем БРОСАЕТ SensorLimitReached
+            }
+        }
+        catch (const SensorLimitReached& error)
+        {
+            std::cout << "  перехвачено SensorLimitReached: " << error.what()
+                << "; датчиков всё равно " << small.GetSensorCount() << "\n";
+        }
+
+        std::cout << "-- нарушение правила «Close только из состояния обработки» (правило ЛР 2):\n";
+        std::shared_ptr<Furnace> batchFurnace = std::make_shared<Furnace>(11, "Batch-Furnace");
+        batchFurnace->SetState(Furnace::State::eRunning);
+        Batch batch(300, "industrial");
+        batch.AssignFurnace(batchFurnace);
+        try
+        {
+            batch.Close();                             // партия ещё НЕ в обработке -> БРОСАЕТ InvalidBatchState
+        }
+        catch (const InvalidBatchState& error)
+        {
+            std::cout << "  перехвачено InvalidBatchState: " << error.what() << "\n";
+        }
+
+        std::cout << "-- партия без назначенной печи -> NoFurnaceAssigned:\n";
+        Batch orphan(301, "household");
+        try
+        {
+            orphan.StartProcessing();
+        }
+        catch (const NoFurnaceAssigned& error)
+        {
+            std::cout << "  перехвачено NoFurnaceAssigned: " << error.what() << "\n";
+        }
+    }
 
     std::cout << "\nStatic total created: " << BaseSensor::GetTotalCreated()
         << ", instance count at end: " << BaseSensor::GetInstanceCount() << "\n";
