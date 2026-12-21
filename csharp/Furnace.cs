@@ -73,6 +73,43 @@ namespace Incinerator
 
         public void SetState(FurnaceState state) => State = state;
 
+        // ---- ЛР 6: ПЕРЕГРУЗКА МЕТОДОВ (не конструкторов, они уже были в ЛР 2 и ЛР 4) ----
+        // Одно действие «найти датчик», три версии: по виду, по инвентарному номеру, по имени.
+        // Версии различаются типами параметров; тип возвращаемого значения в выборе не участвует.
+        // Версию выбирает компилятор по типу аргумента ещё до запуска — статический полиморфизм.
+        public BaseSensor FindSensor(SensorType type)
+        {
+            foreach (BaseSensor sensor in _sensors)
+            {
+                if (sensor.Type == type) return sensor;
+            }
+            return null;
+        }
+
+        public BaseSensor FindSensor(int inventoryNumber)
+        {
+            foreach (BaseSensor sensor in _sensors)
+            {
+                if (sensor.InventoryNumber == inventoryNumber) return sensor;
+            }
+            return null;
+        }
+
+        public BaseSensor FindSensor(string name)
+        {
+            foreach (BaseSensor sensor in _sensors)
+            {
+                if (sensor.Name == name) return sensor;
+            }
+            return null;
+        }
+
+        // ЛР 6: internal — ближайший аналог «доступа для своих» (в C++ для этого friend).
+        // Член виден любому коду ЭТОЙ сборки (проекта), но не коду других сборок.
+        // Отличия от friend: internal открывает доступ не одной функции, а всей сборке целиком;
+        // объявляется на самом члене, а не в чужом классе; «сделать себя другом» извне нельзя и здесь.
+        internal string DescribeForAudit() => $"{Name} (id={Id}): датчиков {SensorCount}";
+
         // ЧИСТАЯ ПРОВЕРКА (без вывода): можно ли сейчас обрабатывать партию.
         // Решение принимает ОБЪЕКТ ПОВЕДЕНИЯ ProcessingPolicy, печь его не знает.
         // Нарушение правила сообщается исключением вызывающему коду (см. Batch.StartProcessing).

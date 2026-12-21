@@ -241,3 +241,34 @@ Lab02_OOP\x64\Debug\Lab02_OOP.exe
 `plant_math.hpp`, `sensor_bench.hpp` добавлены в `Lab02_OOP.vcxproj`; в
 `base_sensor.hpp`/`base_sensor.cpp` добавлен `operator<<` для иерархии; в
 `furnace.hpp`/`furnace.cpp` — перегруженные методы `FindSensor`.
+# Лабораторная работа №6: Статический полиморфизм (часть 2, C#)
+
+Перенос части 1. Ветка `lab-06-csharp`. Сдача через Pull Request в `main` (только PR, без мержа).
+
+* **Перегрузка методов** — так же, как в C++: `Furnace.FindSensor(SensorType)`,
+  `FindSensor(int)`, `FindSensor(string)` (демонстрация C# ЛР6.1).
+* **Операторы** — статические методы C#: у значимого класса `Money` (`struct`, сумма в копейках)
+  перегружены `+`, `*` (и обратный `int * Money`), `==`/`!=` поверх `Equals` + `GetHashCode`
+  из ЛР 4 (перегружаются только парой), `<`/`>`; `CompareTo` — из ЛР 5, вывод — `ToString()` из ЛР 3
+  (демонстрация C# ЛР6.2). `invoice = fine * 12 + processingFee + 0.99 -> 371,49 руб.`.
+* **Дружественных функций нет** — показан ближайший аналог: `internal`
+  (`Furnace.DescribeForAudit`, демонстрация C# ЛР6.3). Разница с `friend` объяснена
+  в `csharp/README.md`.
+* **Обобщённый метод с ограничением**: `PlantMath.Share<T> where T : struct, IComparable<T>`
+  (демонстрация C# ЛР6.4). `where T : INumber<T>` требует .NET 7+, проект на .NET Framework 4.7.2 —
+  использовано доступное ограничение (отмечено в отчёте). `Share("3", "12")` отклоняется
+  компилятором (CS0453, сообщение приведено в `csharp/README.md`); `Share(3, 12.0)`
+  в отличие от C++ компилируется — C# выводит общий тип аргументов.
+* **Обобщённый класс** `SensorBench<T> where T : BaseSensor` (абстрактный класс ЛР 4)
+  с обобщённым методом `TakeAll<U> where U : T` и индексатором `this[int]`;
+  используется с тремя типами (демонстрация C# ЛР6.5). `SensorBench<Calibration>`
+  отклоняется компилятором (CS0311).
+
+Сборка:
+
+```bat
+"C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\MSBuild\Current\Bin\MSBuild.exe" laba3_oop.csproj /t:Rebuild /p:Configuration=Debug
+bin\Debug\laba3_oop.exe
+```
+
+Подробности — в `csharp/README.md`.
